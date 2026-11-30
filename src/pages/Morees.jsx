@@ -86,7 +86,8 @@ export default function Morees() {
       }
       setNextCursor(res.data?.next || null);
       setHasMore(!!res.data?.next);
-      if (res.data?.pediaBackgroundImageUrl) setPediaBackgroundUrl(res.data.pediaBackgroundImageUrl);
+      const pediaBackground = res.data?.backgroundImageUrl ?? res.data?.pediaBackgroundImageUrl;
+      if (pediaBackground) setPediaBackgroundUrl(pediaBackground);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || '모리 목록 조회 실패';
       setError(msg);
