@@ -240,6 +240,7 @@ const CATEGORY_COLORS = {
   ETC: 'default',
 };
 
+const MAX_STORE_IMAGES = 10; // moree-api StoreEntity.MAX_IMAGE_COUNT와 맞출 것
 const PAGE_SIZE = 50;
 // 지도 뷰는 화면에 보이는 영역만 조회한다. 마커가 이보다 많아지면 읽을 수 없으므로
 // 여기서 끊고, 더 있다는 사실만 안내해 확대를 유도한다.
@@ -1371,10 +1372,10 @@ export default function Stores() {
       throw err;
     }
 
-    if (createFileList.length < 1 || createFileList.length > 5) {
+    if (createFileList.length < 1 || createFileList.length > MAX_STORE_IMAGES) {
       notification.error({
         message: '이미지 확인 필요',
-        description: '스토어 이미지는 1개 이상 5개 이하로 등록해주세요.',
+        description: `스토어 이미지는 1개 이상 ${MAX_STORE_IMAGES}개 이하로 등록해주세요.`,
       });
       return;
     }
@@ -1419,10 +1420,10 @@ export default function Stores() {
       throw err;
     }
 
-    if (editFileList.length < 1 || editFileList.length > 5) {
+    if (editFileList.length < 1 || editFileList.length > MAX_STORE_IMAGES) {
       notification.error({
         message: '이미지 확인 필요',
-        description: '스토어 이미지는 1개 이상 5개 이하로 등록해주세요.',
+        description: `스토어 이미지는 1개 이상 ${MAX_STORE_IMAGES}개 이하로 등록해주세요.`,
       });
       return;
     }
@@ -2026,7 +2027,7 @@ export default function Stores() {
             required
             extra={(
               <>
-                기존 이미지를 유지하거나 삭제하고, 새 이미지를 추가할 수 있습니다. 총 1개 이상 5개 이하로 저장됩니다.
+                기존 이미지를 유지하거나 삭제하고, 새 이미지를 추가할 수 있습니다. 총 1개 이상 {MAX_STORE_IMAGES}개 이하로 저장됩니다.
                 <br />
                 맨 위 이미지가 대표 이미지로 노출되며, 드래그로 순서를 바꿀 수 있습니다.
               </>
@@ -2034,11 +2035,11 @@ export default function Stores() {
           >
             <Upload
               accept="image/*"
-              maxCount={5}
+              maxCount={MAX_STORE_IMAGES}
               multiple
               fileList={editFileList}
               beforeUpload={() => false}
-              onChange={({ fileList }) => setEditFileList(fileList.slice(-5))}
+              onChange={({ fileList }) => setEditFileList(fileList.slice(-MAX_STORE_IMAGES))}
               listType="picture"
               itemRender={renderReorderableUploadItem(editFileList, setEditFileList, editDragIndexRef)}
             >
@@ -2349,7 +2350,7 @@ export default function Stores() {
             required
             extra={(
               <>
-                스토어 이미지는 1개 이상 5개 이하로 업로드합니다.
+                스토어 이미지는 1개 이상 {MAX_STORE_IMAGES}개 이하로 업로드합니다.
                 <br />
                 맨 위 이미지가 대표 이미지로 노출되며, 드래그로 순서를 바꿀 수 있습니다.
               </>
@@ -2357,11 +2358,11 @@ export default function Stores() {
           >
             <Upload
               accept="image/*"
-              maxCount={5}
+              maxCount={MAX_STORE_IMAGES}
               multiple
               fileList={createFileList}
               beforeUpload={() => false}
-              onChange={({ fileList }) => setCreateFileList(fileList.slice(-5))}
+              onChange={({ fileList }) => setCreateFileList(fileList.slice(-MAX_STORE_IMAGES))}
               listType="picture"
               itemRender={renderReorderableUploadItem(createFileList, setCreateFileList, createDragIndexRef)}
             >
