@@ -7,110 +7,42 @@
 //
 // 지표 기준
 //   - 이용 시간: userEngagementDuration (앱이 포그라운드였던 시간). averageSessionDuration 은 쓰지 않는다.
-//   - 랜딩 웹과 앱 dev·stg·prd(QA) 빌드가 같은 GA 속성에 섞여 있어 운영 앱만 집계한다
-//     (platform != web, 스트림 이름이 -dev·-stg·-prd 로 끝나는 것 제외).
+//   - 랜딩 웹과 앱 dev·stg·prd(QA) 빌드가 같은 GA 속성에 섞여 있어 운영 배포는 운영 앱만 집계한다
+//     (platform != web, 스트림 이름이 -dev·-stg·-prd 로 끝나는 것 제외). 그 외 배포는 -dev 스트림만 집계한다.
 //   - 미복귀율: 기간 안에 첫 방문한 사용자 중 N일째 다시 오지 않은 비율. N일이 지나지 않은 첫 방문일은 뺀다.
 //     코호트를 한 요청에 여러 개 넣으면 GA 가 두 번째 코호트를 비워서 돌려주므로 하나씩 요청한다.
 
-import pkg from '@google-analytics/data';
+import {
+  assertAuthorized,
+  readGaConfig,
+  getClient,
+  resolveRange,
+  addDays,
+  perUnit,
+  round1,
+  inList,
+  exact,
+  anyOf,
+  report,
+  optionalReport,
+  sendError,
+  streamScope,
+  perEntrance,
+  v140SecondsByScreen,
+  entrancesByScreen,
+  entranceDateRanges,
+  isV140OrLater,
+  screenClassRows,
+  EXPLORATION_CLASS,
+} from './_lib.js';
+import { buildFunnels, buildVersions, buildWebview, EXPLORATION_SHEETS } from './app-screens.js';
 
-const { BetaAnalyticsDataClient } = pkg;
+export { resolveRange };
 
-const MAX_DAYS = 92;
-const DEFAULT_DAYS = 28;
 const RETURN_DAYS = [7, 30];
 const SCREEN_LIMIT = 50;
-const PROD_APP_ONLY = {
-  andGroup: {
-    expressions: [
-      { notExpression: { filter: { fieldName: 'platform', stringFilter: { value: 'web' } } } },
-      {
-        notExpression: {
-          filter: { fieldName: 'streamName', stringFilter: { matchType: 'FULL_REGEXP', value: '.*-(dev|stg|prd)' } },
-        },
-      },
-    ],
-  },
-};
-
-class HttpError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-function assertAuthorized(req) {
-  const raw = req.headers['authorization'] || req.headers['Authorization'];
-  const ok = typeof raw === 'string' && /^Bearer\s+\S+/i.test(raw.trim());
-  if (!ok) throw new HttpError(401, 'MISSING_TOKEN', '인증 토큰이 없습니다.');
-}
-
-function readGaConfig() {
-  const propertyId = process.env.GA4_PROPERTY_ID;
-  const clientEmail = process.env.GA_CLIENT_EMAIL;
-  const privateKey = process.env.GA_PRIVATE_KEY;
-  if (!propertyId || !clientEmail || !privateKey) {
-    throw new HttpError(
-      503,
-      'GA_NOT_CONFIGURED',
-      'GA4 환경변수(GA4_PROPERTY_ID / GA_CLIENT_EMAIL / GA_PRIVATE_KEY)가 설정되지 않았습니다.'
-    );
-  }
-  return { propertyId, clientEmail, privateKey: privateKey.replace(/\\n/g, '\n') };
-}
-
-let cachedClient = null;
-function getClient({ clientEmail, privateKey }) {
-  if (!cachedClient) {
-    cachedClient = new BetaAnalyticsDataClient({
-      credentials: { client_email: clientEmail, private_key: privateKey },
-    });
-  }
-  return cachedClient;
-}
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const toDate = (s) => new Date(`${s}T00:00:00Z`);
-const fmt = (d) => d.toISOString().slice(0, 10);
-const addDays = (s, n) => {
-  const d = toDate(s);
-  d.setUTCDate(d.getUTCDate() + n);
-  return fmt(d);
-};
-const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 86400000);
-const todayInSeoul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-
-export function resolveRange(query, today = todayInSeoul()) {
-  const to = query?.to ?? addDays(today, -1);
-  const from = query?.from ?? addDays(to, -(DEFAULT_DAYS - 1));
-  if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
-    throw new HttpError(400, 'INVALID_INPUT', '날짜는 YYYY-MM-DD 형식이어야 합니다.');
-  }
-  if (from > to || to >= today || daysBetween(from, to) + 1 > MAX_DAYS) {
-    throw new HttpError(400, 'INVALID_INPUT', `기간은 어제까지, 최대 ${MAX_DAYS}일입니다.`);
-  }
-  return { from, to, today };
-}
-
-function records(report) {
-  const dims = (report?.dimensionHeaders || []).map((h) => h.name);
-  const mets = (report?.metricHeaders || []).map((h) => h.name);
-  return (report?.rows || []).map((row) => {
-    const out = {};
-    dims.forEach((name, i) => {
-      out[name] = row.dimensionValues?.[i]?.value ?? '';
-    });
-    mets.forEach((name, i) => {
-      out[name] = Number(row.metricValues?.[i]?.value ?? 0);
-    });
-    return out;
-  });
-}
-
-const round1 = (v) => Math.round(v * 10) / 10;
-const perUnit = (seconds, count) => (count > 0 ? round1(seconds / count) : 0);
+const SCREEN_QUERY_LIMIT = 250;
+const EXPLORATION_SCREENS = ['exploration', 'store_list', 'store_search', 'gacha_list'];
 
 export function buildDaily(rows, from, to) {
   const byDate = new Map(rows.map((r) => [`${r.date.slice(0, 4)}-${r.date.slice(4, 6)}-${r.date.slice(6, 8)}`, r]));
@@ -145,17 +77,46 @@ export function buildSummary(total, daily) {
   };
 }
 
-export function buildScreens(rows) {
+function screenStats(r, entrances, v140Seconds) {
+  return {
+    views: r?.screenPageViews || 0,
+    entrances,
+    users: r?.activeUsers || 0,
+    engagementSeconds: Math.round(r?.userEngagementDuration || 0),
+    secondsPerView: perUnit(r?.userEngagementDuration || 0, r?.screenPageViews || 0),
+    secondsPerEntrance: perEntrance(v140Seconds, entrances),
+    secondsPerUser: perUnit(r?.userEngagementDuration || 0, r?.activeUsers || 0),
+  };
+}
+
+export function buildScreens(rows, entranceRows = null, v140Seconds = null) {
+  const entrances = entranceRows && new Map(entranceRows.map((r) => [r.unifiedScreenName, r.entrances]));
   return rows
     .filter((r) => r.unifiedScreenName && r.unifiedScreenName !== '(not set)')
     .map((r) => ({
       screenName: r.unifiedScreenName,
-      views: r.screenPageViews,
-      users: r.activeUsers,
-      engagementSeconds: Math.round(r.userEngagementDuration),
-      secondsPerView: perUnit(r.userEngagementDuration, r.screenPageViews),
-      secondsPerUser: perUnit(r.userEngagementDuration, r.activeUsers),
+      ...screenStats(r, entrances ? entrances.get(r.unifiedScreenName) || 0 : null, v140Seconds?.get(r.unifiedScreenName)),
     }));
+}
+
+export function buildExplorationSheets(screens) {
+  const byName = new Map(screens.map((s) => [s.screenName, s]));
+  return EXPLORATION_SHEETS.map((name) => byName.get(name) || { screenName: name, ...screenStats(null, null, null) });
+}
+
+export function buildExploration(total, entranceRows = null, versionRows = [], classRows = []) {
+  const entrances = entranceRows
+    ? entranceRows.filter((r) => EXPLORATION_SCREENS.includes(r.unifiedScreenName)).reduce((sum, r) => sum + r.entrances, 0)
+    : null;
+  const seconds = versionRows
+    .filter((r) => isV140OrLater(r.appVersion))
+    .reduce((sum, r) => sum + r.userEngagementDuration, 0);
+  const classScreens = classRows.filter((r) => r.unifiedScreenClass === EXPLORATION_CLASS).map((r) => r.unifiedScreenName);
+  return {
+    screenNames: [...new Set([...EXPLORATION_SCREENS, ...classScreens])],
+    byScreenClass: classScreens.length > 0,
+    ...screenStats(total, entrances, seconds),
+  };
 }
 
 export function buildNonReturn(rows, day, cohortFrom, cohortTo) {
@@ -169,11 +130,6 @@ export function buildNonReturn(rows, day, cohortFrom, cohortTo) {
     returned,
     nonReturnRate: users === 0 ? null : round1(100 - (returned / users) * 100),
   };
-}
-
-async function report(client, property, request) {
-  const [resp] = await client.runReport({ property, dimensionFilter: PROD_APP_ONLY, ...request });
-  return records(resp);
 }
 
 async function nonReturn(client, property, { from, to, today }) {
@@ -208,34 +164,92 @@ export default async function handler(req, res) {
     const client = getClient(config);
     const property = `properties/${config.propertyId}`;
     const dateRanges = [{ startDate: range.from, endDate: range.to }];
+    const entranceRanges = entranceDateRanges(range);
     const usageMetrics = [{ name: 'activeUsers' }, { name: 'sessions' }, { name: 'userEngagementDuration' }];
 
-    const [totalRows, dailyRows, screenRows, nonReturnRates] = await Promise.all([
+    const screenMetrics = [{ name: 'screenPageViews' }, { name: 'activeUsers' }, { name: 'userEngagementDuration' }];
+    const explorationFilter = anyOf(inList('unifiedScreenName', EXPLORATION_SCREENS), exact('unifiedScreenClass', EXPLORATION_CLASS));
+    const [
+      totalRows,
+      dailyRows,
+      screenRows,
+      explorationRows,
+      explorationVersionRows,
+      classRows,
+      entranceRows,
+      nonReturnRates,
+      v140Seconds,
+      pageRows,
+      versionRows,
+    ] = await Promise.all([
       report(client, property, { dateRanges, metrics: usageMetrics }),
       report(client, property, { dateRanges, metrics: usageMetrics, dimensions: [{ name: 'date' }] }),
       report(client, property, {
         dateRanges,
         dimensions: [{ name: 'unifiedScreenName' }],
-        metrics: [{ name: 'screenPageViews' }, { name: 'activeUsers' }, { name: 'userEngagementDuration' }],
+        metrics: screenMetrics,
         orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-        limit: SCREEN_LIMIT,
+        limit: SCREEN_QUERY_LIMIT,
       }),
+      report(client, property, {
+        dateRanges,
+        metrics: screenMetrics,
+        filters: [explorationFilter],
+      }),
+      entranceRanges
+        ? report(client, property, {
+            dateRanges: entranceRanges,
+            dimensions: [{ name: 'appVersion' }],
+            metrics: [{ name: 'userEngagementDuration' }],
+            filters: [explorationFilter],
+            limit: 500,
+          })
+        : [],
+      screenClassRows(client, property, dateRanges),
+      entrancesByScreen(client, property, entranceRanges),
       nonReturn(client, property, range),
+      v140SecondsByScreen(client, property, entranceRanges),
+      optionalReport(
+        client,
+        property,
+        {
+          dateRanges,
+          dimensions: [{ name: 'unifiedScreenName' }, { name: 'customEvent:page_name' }],
+          metrics: screenMetrics,
+          filters: [exact('eventName', 'screen_view'), inList('customEvent:page_name', ['sign_up', 'onboarding'])],
+          limit: SCREEN_QUERY_LIMIT,
+        },
+        'page_name'
+      ),
+      report(client, property, {
+        dateRanges,
+        dimensions: [{ name: 'appVersion' }, { name: 'platform' }],
+        metrics: screenMetrics,
+        limit: 100,
+      }),
     ]);
+
+    const screens = buildScreens(screenRows, entranceRows, v140Seconds);
 
     const daily = buildDaily(dailyRows, range.from, range.to);
     res.setHeader('Cache-Control', 'private, max-age=300');
     return res.status(200).json({
       from: range.from,
       to: range.to,
+      scope: streamScope(),
       summary: buildSummary(totalRows[0], daily),
       daily,
-      screens: buildScreens(screenRows),
+      screens: screens.slice(0, SCREEN_LIMIT),
+      exploration: buildExploration(explorationRows[0], entranceRows, explorationVersionRows, classRows),
+      explorationSheets: buildExplorationSheets(screens),
+      funnels: buildFunnels(screenRows, pageRows, classRows),
+      webview: buildWebview(screenRows, null).byType,
+      versions: buildVersions(versionRows).rows,
+      entranceAvailable: entranceRows !== null,
+      pageNameAvailable: pageRows !== null || classRows.length > 0,
       nonReturn: nonReturnRates,
     });
   } catch (e) {
-    if (e instanceof HttpError) return res.status(e.status).json({ code: e.code, message: e.message });
-    console.error('[ga/usage-time] GA 조회 실패', e);
-    return res.status(502).json({ code: 'GA_REPORT_FAILED', message: e?.details || e?.message || 'GA 데이터 조회에 실패했습니다.' });
+    return sendError(res, e, 'usage-time');
   }
 }

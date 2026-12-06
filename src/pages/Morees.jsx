@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
   Table, Tag, Input, Avatar, Typography, Result, Button, App,
-  Select, Space, Modal, Form, Upload,
+  Select, Space, Modal, Form, Upload, Image,
 } from 'antd';
 import { EditOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
+import { uploadImages } from '../utils/imageUpload';
 
 const Header = styled.div`
   display: flex;
@@ -44,12 +45,19 @@ const CATEGORY_LABEL = Object.fromEntries(CATEGORY_OPTIONS.map((o) => [o.value, 
 
 const PAGE_SIZE = 20;
 
+// 상세 512px, 미니 128px
+const uploadMoreeImages = async (file) => {
+  const [imageUrl, miniImageUrl] = await uploadImages([file, file], 'MOREE', { maxWidth: [512, 128] });
+  return { imageUrl, miniImageUrl };
+};
+
 export default function Morees() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const [hasMore, setHasMore] = useState(false);
+  const [pediaBackgroundUrl, setPediaBackgroundUrl] = useState(null);
 
   // 생성 모달
   const [createOpen, setCreateOpen] = useState(false);
@@ -78,6 +86,8 @@ export default function Morees() {
       }
       setNextCursor(res.data?.next || null);
       setHasMore(!!res.data?.next);
+      const pediaBackground = res.data?.backgroundImageUrl ?? res.data?.pediaBackgroundImageUrl;
+      if (pediaBackground) setPediaBackgroundUrl(pediaBackground);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || '모리 목록 조회 실패';
       setError(msg);
@@ -105,17 +115,14 @@ export default function Morees() {
       }
       setCreating(true);
 
-      const formData = new FormData();
-      formData.append('image', createFileList[0].originFileObj);
-      formData.append('request', new Blob([JSON.stringify({
+      const { imageUrl, miniImageUrl } = await uploadMoreeImages(createFileList[0].originFileObj);
+      await client.post('/admin/moree', {
         name: values.name,
         acquireMessage: values.acquireMessage,
         speechMessage: values.speechMessage,
         category: values.category,
-      })], { type: 'application/json' }));
-
-      await client.post('/admin/moree', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        imageUrl,
+        miniImageUrl,
       });
 
       notification.success({ message: '모리 추가 완료', description: '새 모리가 등록되었습니다.' });
@@ -165,15 +172,8 @@ export default function Morees() {
         return;
       }
 
-      const formData = new FormData();
-      if (hasNewImage) {
-        formData.append('image', editFileList[0].originFileObj);
-      }
-      formData.append('request', new Blob([JSON.stringify(requestBody)], { type: 'application/json' }));
-
-      await client.patch(`/admin/moree/${editTarget.moreeId}`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const imageUrls = hasNewImage ? await uploadMoreeImages(editFileList[0].originFileObj) : {};
+      await client.patch(`/admin/moree/${editTarget.moreeId}`, { ...requestBody, ...imageUrls });
 
       notification.success({ message: '수정 완료', description: '모리 정보가 수정되었습니다.' });
       setEditTarget(null);
@@ -285,6 +285,17 @@ export default function Morees() {
           모리 추가
         </Button>
       </Header>
+
+      {pediaBackgroundUrl && (
+        <Space align="start" style={{ marginBottom: 16 }}>
+          <Image src={pediaBackgroundUrl} alt="도감 배경" height={120} style={{ borderRadius: 8 }} />
+          <div>
+            <Typography.Text strong>도감 탭 배경</Typography.Text>
+            <br />
+            <Typography.Text type="secondary" copyable style={{ fontSize: 12 }}>{pediaBackgroundUrl}</Typography.Text>
+          </div>
+        </Space>
+      )}
 
       <Table
         columns={columns}
