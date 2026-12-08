@@ -119,7 +119,7 @@ function PlatformCard({ platform, label, notice, otherNotice, otherLabel, onSave
     }
     modal.confirm({
       title: `${label} 업데이트 팝업을 저장할까요?`,
-      content: `일반 ${values.optional.version} · 강제 ${values.required.version} 기준으로 앱에 바로 반영됩니다.`,
+      content: `일반 ${values.optional.version} · 강제 ${values.required.version} 기준으로 Firebase Remote Config 에 바로 publish 됩니다. 앱은 캐시 때문에 최대 1시간 뒤 반영됩니다.`,
       okText: '저장',
       cancelText: '취소',
       onOk: async () => {
@@ -217,7 +217,7 @@ export default function AppNotices() {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        title="앱 실행 시 현재 앱 버전을 기준 버전과 비교해 팝업을 띄웁니다. 강제 업데이트 기준 버전을 올리면 그보다 낮은 버전 사용자는 앱을 쓸 수 없으니 스토어 배포가 끝난 뒤에 올려주세요."
+        title="저장하면 Firebase Remote Config notice 값이 바뀌고, 앱은 캐시 때문에 최대 1시간 뒤 반영됩니다. 앱 실행 시 현재 앱 버전을 기준 버전과 비교해 팝업을 띄웁니다. 강제 업데이트 기준 버전을 올리면 그보다 낮은 버전 사용자는 앱을 쓸 수 없으니 스토어 배포가 끝난 뒤에 올려주세요."
       />
       <Spin spinning={loading && Object.keys(notices).length === 0}>
         <Grid>
