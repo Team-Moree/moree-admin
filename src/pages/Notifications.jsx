@@ -29,8 +29,9 @@ const Grid = styled.div`
 `;
 
 const VARIANT_OPTIONS = [
-  { value: 'D_BEFORE', label: 'D-1 (전날)' },
-  { value: 'SAME_DAY', label: '당일' },
+  { value: 'OPEN_D2', label: '오픈 D-2' },
+  { value: 'OPEN_TODAY', label: '오픈 당일' },
+  { value: 'FINISH_D1', label: '종료 D-1' },
 ];
 
 export default function Notifications() {
@@ -123,19 +124,20 @@ export default function Notifications() {
           title={(
             <Space>
               <BellOutlined />
-              <span>행사 오픈 알림</span>
+              <span>행사 알림</span>
             </Space>
           )}
           extra={<Typography.Text type="secondary">POST /admin/notification/store-open</Typography.Text>}
         >
           <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-            스케줄러와 동일한 페이로드(제목/본문/딥링크)로 D-1 또는 당일 행사 오픈 알림을 즉시 발송합니다.
+            스케줄러와 동일한 페이로드(제목/본문/딥링크)로 오픈 D-2·오픈 당일·종료 D-1 알림을 즉시 발송합니다.
+            수신자가 이 행사를 북마크 폴더에 저장했으면 가장 최근 저장한 폴더명이 문구에 들어갑니다.
             상점 PRE_OPEN 여부와 무관하게 발송되며 실재하는 storeId가 필요합니다.
           </Typography.Paragraph>
           <Form
             form={storeOpenForm}
             layout="vertical"
-            initialValues={{ variant: 'D_BEFORE' }}
+            initialValues={{ variant: 'OPEN_D2' }}
           >
             <Form.Item
               name="userId"
