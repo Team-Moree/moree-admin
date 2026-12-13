@@ -52,7 +52,7 @@ const PAGE_SIZE = 50;
 const ALL_FILTER = 'ALL';
 const UNPROCESSED_FILTER = 'UNPROCESSED';
 const PROCESSED_FILTER = 'PROCESSED';
-const DAUM_POSTCODE_SCRIPT_URL = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+const DAUM_POSTCODE_SCRIPT_URL = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 
 const FEEDBACK_TYPE_MAP = {
   EDIT_REQUEST: { color: 'blue', label: '수정 요청' },
