@@ -224,7 +224,7 @@ export default function StoreReports() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [activeFeedbackType, setActiveFeedbackType] = useState(FEEDBACK_TABS.REPORT);
-  const [processedFilter, setProcessedFilter] = useState(UNPROCESSED_FILTER);
+  const [processedFilter, setProcessedFilter] = useState(ALL_FILTER);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [tablePage, setTablePage] = useState(1);
