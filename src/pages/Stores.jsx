@@ -247,7 +247,7 @@ const PAGE_SIZE = 50;
 const MAP_FETCH_SIZE = 100;
 const ALL_STATUS = 'ALL';
 const STORE_CREATE_ENDPOINT = '/admin/store';
-const DAUM_POSTCODE_SCRIPT_URL = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+const DAUM_POSTCODE_SCRIPT_URL = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 const NAVER_MAPS_SERVICE_WAIT_MS = 5000;
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const KOREAN_WEEKDAYS_BY_DAY_INDEX = ['일', '월', '화', '수', '목', '금', '토'];
@@ -2043,7 +2043,7 @@ export default function Stores() {
               listType="picture"
               itemRender={renderReorderableUploadItem(editFileList, setEditFileList, editDragIndexRef)}
             >
-              {editFileList.length < 5 && (
+              {editFileList.length < MAX_STORE_IMAGES && (
                 <Button icon={<UploadOutlined />}>이미지 선택</Button>
               )}
             </Upload>
@@ -2366,7 +2366,7 @@ export default function Stores() {
               listType="picture"
               itemRender={renderReorderableUploadItem(createFileList, setCreateFileList, createDragIndexRef)}
             >
-              {createFileList.length < 5 && (
+              {createFileList.length < MAX_STORE_IMAGES && (
                 <Button icon={<UploadOutlined />}>이미지 선택</Button>
               )}
             </Upload>
