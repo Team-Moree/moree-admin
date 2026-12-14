@@ -1351,6 +1351,18 @@ export default function Stores() {
     });
   };
 
+  // 버튼은 항상 노출하고 초과분만 뒤에서 잘라냄 — 기존(대표) 이미지가 밀려나지 않도록 앞쪽 유지
+  const handleStoreImageChange = (setFileList) => ({ fileList }) => {
+    if (fileList.length > MAX_STORE_IMAGES) {
+      notification.warning({
+        key: 'store-image-limit',
+        message: '이미지 개수 초과',
+        description: `이미지는 최대 ${MAX_STORE_IMAGES}장까지 등록할 수 있어 초과한 이미지는 제외했습니다.`,
+      });
+    }
+    setFileList(fileList.slice(0, MAX_STORE_IMAGES));
+  };
+
   const uploadStoreImages = async (fileList) => {
     const newFiles = fileList.filter((file) => !file.url).map((file) => file.originFileObj);
     const uploadedUrls = await uploadImages(newFiles, 'STORE');
@@ -2035,17 +2047,14 @@ export default function Stores() {
           >
             <Upload
               accept="image/*"
-              maxCount={MAX_STORE_IMAGES}
               multiple
               fileList={editFileList}
               beforeUpload={() => false}
-              onChange={({ fileList }) => setEditFileList(fileList.slice(-MAX_STORE_IMAGES))}
+              onChange={handleStoreImageChange(setEditFileList)}
               listType="picture"
               itemRender={renderReorderableUploadItem(editFileList, setEditFileList, editDragIndexRef)}
             >
-              {editFileList.length < MAX_STORE_IMAGES && (
-                <Button icon={<UploadOutlined />}>이미지 선택</Button>
-              )}
+              <Button icon={<UploadOutlined />}>이미지 선택</Button>
             </Upload>
           </Form.Item>
 
@@ -2358,17 +2367,14 @@ export default function Stores() {
           >
             <Upload
               accept="image/*"
-              maxCount={MAX_STORE_IMAGES}
               multiple
               fileList={createFileList}
               beforeUpload={() => false}
-              onChange={({ fileList }) => setCreateFileList(fileList.slice(-MAX_STORE_IMAGES))}
+              onChange={handleStoreImageChange(setCreateFileList)}
               listType="picture"
               itemRender={renderReorderableUploadItem(createFileList, setCreateFileList, createDragIndexRef)}
             >
-              {createFileList.length < MAX_STORE_IMAGES && (
-                <Button icon={<UploadOutlined />}>이미지 선택</Button>
-              )}
+              <Button icon={<UploadOutlined />}>이미지 선택</Button>
             </Upload>
           </Form.Item>
 
