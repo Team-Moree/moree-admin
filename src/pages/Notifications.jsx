@@ -10,6 +10,7 @@ import {
   Space,
   App,
   Alert,
+  AutoComplete,
 } from 'antd';
 import { SendOutlined, BellOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
@@ -32,6 +33,12 @@ const VARIANT_OPTIONS = [
   { value: 'D_BEFORE', label: 'D-1 (전날)' },
   { value: 'SAME_DAY', label: '당일' },
 ];
+
+const DEEPLINK_PRESETS = [
+  { value: 'moree://feature&type=tab$index=myhome$tabicon=myhome&target=myhome', label: '마이홈' },
+  { value: 'moree://feature&type=tab$index=myhome$tabicon=myhome&target=myhome$tab=bookmark', label: '마이홈 > 북마크' },
+  { value: 'moree://feature&type=tab$index=exploration&target=exploration', label: '탐험' },
+].map((preset) => ({ value: preset.value, label: `${preset.label} · ${preset.value}` }));
 
 export default function Notifications() {
   const [storeOpenForm] = Form.useForm();
@@ -211,7 +218,7 @@ export default function Notifications() {
               />
             </Form.Item>
             <Form.Item name="deepLink" label="deepLink (선택)">
-              <Input placeholder="예: moree://store/123" />
+              <AutoComplete options={DEEPLINK_PRESETS} placeholder="프리셋 선택 또는 직접 입력" allowClear />
             </Form.Item>
             <Form.Item style={{ marginBottom: 0 }}>
               <Button
