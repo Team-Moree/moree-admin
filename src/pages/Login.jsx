@@ -18,7 +18,7 @@ const Wrapper = styled.div`
 `;
 
 const LoginCard = styled(Card)`
-  width: 400px;
+  width: min(400px, calc(100vw - 32px));
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
 `;

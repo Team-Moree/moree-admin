@@ -24,6 +24,30 @@ const GlobalStyle = createGlobalStyle`
   #root {
     min-height: 100vh;
   }
+  .ant-table-content {
+    overflow-x: auto;
+  }
+  @media (max-width: 767px) {
+    .ant-input-affix-wrapper,
+    .ant-input,
+    .ant-input-number,
+    .ant-select,
+    .ant-picker {
+      max-width: 100%;
+    }
+    .ant-space-horizontal {
+      flex-wrap: wrap;
+    }
+    .ant-drawer-content-wrapper {
+      max-width: 100vw;
+    }
+    .ant-card-body {
+      padding: 12px;
+    }
+    .ant-tabs-nav {
+      margin-bottom: 12px;
+    }
+  }
 `;
 
 ReactDOM.createRoot(document.getElementById('root')).render(
