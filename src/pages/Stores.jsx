@@ -7,7 +7,7 @@ import client from '../api/client';
 import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
 import StoreMap from '../components/StoreMap';
 import { parsePagedResponse } from '../utils/pagedList';
-import { uploadImages } from '../utils/imageUpload';
+import { uploadImagesWithSize } from '../utils/imageUpload';
 
 const Header = styled.div`
   display: flex;
@@ -484,11 +484,12 @@ const buildPeriod = (values) => {
   };
 };
 
-const buildStoreCreateRequest = (values, imageUrls) => {
+const buildStoreCreateRequest = (values, images) => {
   const request = {
     title: normalizeText(values.title),
     fandomCategoryIds: values.fandomCategoryIds,
-    imageUrls,
+    imageUrls: images.map((image) => image.url),
+    images,
     description: normalizeText(values.description),
     hasGacha: values.hasGacha === true,
     isPreReservation: values.isPreReservation === true,
@@ -520,10 +521,11 @@ const buildStoreCreateRequest = (values, imageUrls) => {
   return request;
 };
 
-const buildStoreEditRequest = (values, imageUrls) => ({
+const buildStoreEditRequest = (values, images) => ({
   title: normalizeText(values.title),
   fandomCategoryIds: Array.isArray(values.fandomCategoryIds) ? values.fandomCategoryIds : [],
-  imageUrls,
+  imageUrls: images.map((image) => image.url),
+  images,
   description: normalizeText(values.description),
   address: normalizeText(values.address),
   addressDetail: normalizeOptionalText(values.addressDetail),
@@ -595,15 +597,16 @@ const getStoreEditFormValues = (store) => {
   };
 };
 
-const getExistingImageFileList = (imageUrls) => (
-  Array.isArray(imageUrls)
-    ? imageUrls.map((imageUrl, index) => ({
-      uid: `existing-${index}-${imageUrl}`,
-      name: `image-${index + 1}`,
-      status: 'done',
-      url: imageUrl,
-    }))
-    : []
+// images(크기 포함)가 없는 구버전 응답이면 imageUrls로 대체 — 크기는 null로 재전송
+const getExistingImageFileList = (detail) => (
+  (detail.images ?? detail.imageUrls?.map((url) => ({ url })) ?? []).map((image, index) => ({
+    uid: `existing-${index}-${image.url}`,
+    name: `image-${index + 1}`,
+    status: 'done',
+    url: image.url,
+    width: image.width ?? null,
+    height: image.height ?? null,
+  }))
 );
 
 const moveFileListItem = (fileList, fromIndex, toIndex) => {
@@ -1145,7 +1148,7 @@ export default function Stores() {
     const formValues = getStoreEditFormValues(detail);
     editForm.resetFields();
     editForm.setFieldsValue(formValues);
-    setEditFileList(getExistingImageFileList(detail.imageUrls));
+    setEditFileList(getExistingImageFileList(detail));
     setUseCustomEditOperationHours(formValues.useCustomOperationHours);
     setEditExcludedOperationDays(
       formValues.operationHours
@@ -1365,8 +1368,8 @@ export default function Stores() {
 
   const uploadStoreImages = async (fileList) => {
     const newFiles = fileList.filter((file) => !file.url).map((file) => file.originFileObj);
-    const uploadedUrls = await uploadImages(newFiles, 'STORE');
-    return fileList.map((file) => file.url ?? uploadedUrls.shift());
+    const uploaded = await uploadImagesWithSize(newFiles, 'STORE');
+    return fileList.map((file) => (file.url ? { url: file.url, width: file.width, height: file.height } : uploaded.shift()));
   };
 
   const handleCreateSubmit = async () => {
@@ -1402,8 +1405,8 @@ export default function Stores() {
 
     setCreating(true);
     try {
-      const imageUrls = await uploadStoreImages(createFileList);
-      await client.post(STORE_CREATE_ENDPOINT, buildStoreCreateRequest(values, imageUrls));
+      const images = await uploadStoreImages(createFileList);
+      await client.post(STORE_CREATE_ENDPOINT, buildStoreCreateRequest(values, images));
       notification.success({ message: '스토어 추가 완료', description: '새 스토어가 등록되었습니다.' });
       handleCloseCreate();
       fetchData({ status: statusFilter, search: searchKeyword });
@@ -1450,8 +1453,8 @@ export default function Stores() {
 
     setEditSaving(true);
     try {
-      const imageUrls = await uploadStoreImages(editFileList);
-      await client.put(`/admin/store/${detail.storeId}`, buildStoreEditRequest(values, imageUrls));
+      const images = await uploadStoreImages(editFileList);
+      await client.put(`/admin/store/${detail.storeId}`, buildStoreEditRequest(values, images));
       notification.success({ message: '수정 완료', description: '스토어 정보가 수정되었습니다.' });
       handleCloseEdit();
 
