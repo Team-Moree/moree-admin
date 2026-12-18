@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Layout as AntLayout, Menu, Button, theme } from 'antd';
+import { Layout as AntLayout, Menu, Button, Drawer, Grid, theme } from 'antd';
 import {
   DashboardOutlined,
   LineChartOutlined,
@@ -26,6 +26,7 @@ import EnvBadge from './EnvBadge';
 import { ENV_LABEL, ENV_BADGE_COLOR } from '../config/env';
 
 const { Header, Sider, Content } = AntLayout;
+const { useBreakpoint } = Grid;
 
 const Logo = styled.div`
   height: 64px;
@@ -38,7 +39,7 @@ const Logo = styled.div`
 `;
 
 const StyledHeader = styled(Header)`
-  padding: 0 24px;
+  padding: 0 ${(p) => (p.$mobile ? '12px' : '24px')};
   background: #fff;
   display: flex;
   align-items: center;
@@ -47,8 +48,9 @@ const StyledHeader = styled(Header)`
 `;
 
 const StyledContent = styled(Content)`
-  margin: 24px;
-  padding: 24px;
+  margin: ${(p) => (p.$mobile ? '12px 8px' : '24px')};
+  padding: ${(p) => (p.$mobile ? '16px 12px' : '24px')};
+  min-width: 0;
   background: #fff;
   border-radius: 8px;
   min-height: 360px;
@@ -74,46 +76,75 @@ const menuItems = [
 
 export default function Layout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { token: themeToken } = theme.useToken();
+  const screens = useBreakpoint();
+  const isMobile = screens.md === false;
 
   const handleLogout = () => {
     sessionStorage.removeItem('masterToken');
     navigate('/login');
   };
 
+  const handleMenuClick = ({ key }) => {
+    navigate(key);
+    setDrawerOpen(false);
+  };
+
+  const logo = (folded) => (
+    <Logo $collapsed={folded} $color={themeToken.colorPrimary}>
+      {folded ? 'M' : `Moree Admin`}
+      {!folded && <span style={{ fontSize: 11, marginLeft: 6, opacity: 0.85 }}>{ENV_LABEL}</span>}
+    </Logo>
+  );
+
+  const menu = (
+    <Menu
+      mode="inline"
+      selectedKeys={[location.pathname]}
+      items={menuItems}
+      onClick={handleMenuClick}
+      style={{ borderInlineEnd: 'none' }}
+    />
+  );
+
   return (
     <AntLayout style={{ minHeight: '100vh' }}>
-      <Sider trigger={null} collapsible collapsed={collapsed} theme="light">
-        <Logo $collapsed={collapsed} $color={themeToken.colorPrimary}>
-          {collapsed ? 'M' : `Moree Admin`}
-          {!collapsed && (
-            <span style={{ fontSize: 11, marginLeft: 6, opacity: 0.85 }}>{ENV_LABEL}</span>
-          )}
-        </Logo>
-        <Menu
-          mode="inline"
-          selectedKeys={[location.pathname]}
-          items={menuItems}
-          onClick={({ key }) => navigate(key)}
-        />
-      </Sider>
-      <AntLayout>
-        <StyledHeader style={{ borderTop: `3px solid ${ENV_BADGE_COLOR}` }}>
+      {isMobile ? (
+        <Drawer
+          placement="left"
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          size={240}
+          closable={false}
+          styles={{ body: { padding: 0 } }}
+        >
+          {logo(false)}
+          {menu}
+        </Drawer>
+      ) : (
+        <Sider trigger={null} collapsible collapsed={collapsed} theme="light">
+          {logo(collapsed)}
+          {menu}
+        </Sider>
+      )}
+      <AntLayout style={{ minWidth: 0 }}>
+        <StyledHeader $mobile={isMobile} style={{ borderTop: `3px solid ${ENV_BADGE_COLOR}` }}>
           <Button
             type="text"
-            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-            onClick={() => setCollapsed(!collapsed)}
+            icon={isMobile || collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+            onClick={() => (isMobile ? setDrawerOpen(true) : setCollapsed(!collapsed))}
           />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 16 }}>
             <EnvBadge />
             <Button type="text" icon={<LogoutOutlined />} onClick={handleLogout}>
-              로그아웃
+              {!isMobile && '로그아웃'}
             </Button>
           </div>
         </StyledHeader>
-        <StyledContent>{children}</StyledContent>
+        <StyledContent $mobile={isMobile}>{children}</StyledContent>
       </AntLayout>
     </AntLayout>
   );
