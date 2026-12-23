@@ -42,7 +42,8 @@ export default function App() {
                   <Route path="/fandom-targets" element={<FandomTargets />} />
                   <Route path="/stores" element={<Stores />} />
                   <Route path="/store-reports" element={<StoreReports />} />
-                  <Route path="/review-reports" element={<ReviewReports />} />
+                  <Route path="/review-reports" element={<ReviewReports key="review" type="REVIEW" />} />
+                  <Route path="/review-comment-reports" element={<ReviewReports key="comment" type="COMMENT" />} />
                   <Route path="/users" element={<Users />} />
                   <Route path="/morees" element={<Morees />} />
                   <Route path="/bookmark-icons" element={<BookmarkIcons />} />

@@ -65,7 +65,7 @@ const menuItems = [
   { key: '/stores', icon: <ShopOutlined />, label: '스토어' },
   { key: '/store-reports', icon: <WarningOutlined />, label: '스토어 신고/수정' },
   { key: '/regions', icon: <EnvironmentOutlined />, label: '탐험 지역' },
-  { key: '/review-reports', icon: <CommentOutlined />, label: '리뷰 신고' },
+  { key: '/review-reports', icon: <CommentOutlined />, label: '리뷰/댓글 신고' },
   { key: '/users', icon: <UserOutlined />, label: '유저' },
   { key: '/morees', icon: <SmileOutlined />, label: '모리' },
   { key: '/bookmark-icons', icon: <BookOutlined />, label: '북마크 아이콘' },
@@ -73,6 +73,9 @@ const menuItems = [
   { key: '/notifications', icon: <BellOutlined />, label: '푸시 알림 (QA)' },
   { key: '/metrics', icon: <LineChartOutlined />, label: '서버 메트릭' },
 ];
+
+// Routes that share another route's menu item (tabs of the same page).
+const MENU_KEY_ALIASES = { '/review-comment-reports': '/review-reports' };
 
 export default function Layout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -103,7 +106,7 @@ export default function Layout({ children }) {
   const menu = (
     <Menu
       mode="inline"
-      selectedKeys={[location.pathname]}
+      selectedKeys={[MENU_KEY_ALIASES[location.pathname] || location.pathname]}
       items={menuItems}
       onClick={handleMenuClick}
       style={{ borderInlineEnd: 'none' }}
