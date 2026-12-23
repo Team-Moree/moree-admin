@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   App,
   Button,
@@ -10,6 +11,7 @@ import {
   Space,
   Spin,
   Table,
+  Tabs,
   Tag,
   Typography,
   Modal,
@@ -70,11 +72,11 @@ const DetailDescriptions = styled(Descriptions)`
   }
 `;
 
-const ReviewSummary = styled.div`
+const ItemSummary = styled.div`
   min-width: 0;
 `;
 
-const ReviewMeta = styled.div`
+const ItemMeta = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
@@ -82,7 +84,7 @@ const ReviewMeta = styled.div`
   min-width: 0;
 `;
 
-const ReviewContent = styled(Typography.Text)`
+const ItemContent = styled(Typography.Text)`
   display: block;
   max-width: 420px;
   margin-top: 2px;
@@ -116,28 +118,56 @@ const REPORT_TYPE_MAP = {
   '광고 또는 홍보 목적의 글': { color: 'orange', label: '광고 또는 홍보 목적의 글' },
   '개인 정보 노출': { color: 'geekblue', label: '개인 정보 노출' },
   '음란/선정적인 내용': { color: 'red', label: '음란/선정적인 내용' },
+  '욕설·괴롭힘': { color: 'magenta', label: '욕설·괴롭힘' },
+  '금전 요구·사기': { color: 'volcano', label: '금전 요구·사기' },
+  '혐오·차별 표현': { color: 'red', label: '혐오·차별 표현' },
   기타: { color: 'default', label: '기타' },
 };
 
-const PROCESS_ACTIONS = [
-  {
-    value: 'DISMISS',
-    label: '기각',
-    danger: false,
-    confirmTitle: '신고를 기각할까요?',
+// DELETED covers both admin hiding and the author's own deletion.
+const COMMENT_STATUS_MAP = {
+  ACTIVE: { color: 'green', label: '노출' },
+  DELETED: { color: 'red', label: '삭제됨' },
+};
+
+// dataKey/idKey: where each API puts the reported item and its id.
+const REPORT_TARGETS = {
+  REVIEW: {
+    path: '/review-reports',
+    label: '리뷰',
+    endpoint: '/admin/review/report',
+    dataKey: 'review',
+    idKey: 'reviewId',
+    hideAction: 'HIDE_REVIEW',
+    hideLabel: '후기 숨김',
+    hideConfirm: '후기를 숨기고 관련 미처리 신고를 함께 처리할까요?',
   },
-  {
-    value: 'HIDE_REVIEW',
-    label: '후기 숨김',
-    danger: true,
-    confirmTitle: '후기를 숨기고 관련 미처리 신고를 함께 처리할까요?',
+  COMMENT: {
+    path: '/review-comment-reports',
+    label: '댓글',
+    endpoint: '/admin/review/comment-report',
+    dataKey: 'comment',
+    idKey: 'commentId',
+    hideAction: 'HIDE_COMMENT',
+    hideLabel: '댓글 숨김',
+    hideConfirm: '댓글을 숨기고 관련 미처리 신고를 함께 처리할까요?',
   },
-];
+};
+
+const DISMISS_ACTION = {
+  value: 'DISMISS',
+  label: '기각',
+  danger: false,
+  confirmTitle: '신고를 기각할까요?',
+};
+
+const TARGET_TABS = Object.values(REPORT_TARGETS).map(({ path, label }) => ({ key: path, label }));
 
 const PROCESS_ACTION_LABELS = {
   REJECT: '기각',
   DISMISS: '기각',
   HIDE_REVIEW: '후기 숨김',
+  HIDE_COMMENT: '댓글 숨김',
 };
 
 const PROCESS_MODE_LABELS = {
@@ -183,23 +213,24 @@ function renderContent(content) {
   return content || <Typography.Text type="secondary">-</Typography.Text>;
 }
 
-function getReviewImageUrls(review) {
+function getImageUrls(item) {
   const candidates = [
-    review?.imageUrls,
-    review?.images,
-    review?.photoUrls,
-    review?.photos,
+    item?.imageUrls,
+    item?.images,
+    item?.photoUrls,
+    item?.photos,
+    item?.imageUrl && [item.imageUrl],
   ];
 
   const values = candidates.find((candidate) => Array.isArray(candidate)) || [];
 
   return values
-    .map((item) => (typeof item === 'string' ? item : item?.imageUrl || item?.url))
+    .map((image) => (typeof image === 'string' ? image : image?.imageUrl || image?.url))
     .filter(Boolean);
 }
 
-function getStoreLabel(review) {
-  return review?.storeTitle || review?.storeName || review?.store?.title || null;
+function getStoreLabel(item) {
+  return item?.storeTitle || item?.storeName || item?.store?.title || null;
 }
 
 function renderReporter(record) {
@@ -221,40 +252,42 @@ function renderReporter(record) {
   );
 }
 
-function renderStoreInfo(review) {
-  const storeTitle = getStoreLabel(review);
+function renderStoreInfo(item) {
+  const storeTitle = getStoreLabel(item);
 
   return (
     <Space direction="vertical" size={0}>
       <span>{storeTitle || '상점명 없음'}</span>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        ID {review?.storeId || '-'}
-      </Typography.Text>
+      {item?.storeId && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          ID {item.storeId}
+        </Typography.Text>
+      )}
     </Space>
   );
 }
 
-function renderReviewAuthor(review) {
-  if (!review?.authorUserEmail) {
+function renderAuthor(item) {
+  if (!item?.authorUserEmail) {
     return (
       <Typography.Text type="secondary">
-        ID {review?.authorUserId || '-'}
+        ID {item?.authorUserId || '-'}
       </Typography.Text>
     );
   }
 
   return (
     <Space direction="vertical" size={0}>
-      <span>{review.authorUserEmail}</span>
+      <span>{item.authorUserEmail}</span>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        ID {review.authorUserId || '-'}
+        ID {item.authorUserId || '-'}
       </Typography.Text>
     </Space>
   );
 }
 
-function renderReviewImages(review) {
-  const imageUrls = getReviewImageUrls(review);
+function renderImages(item) {
+  const imageUrls = getImageUrls(item);
 
   if (!imageUrls.length) return '-';
 
@@ -267,11 +300,27 @@ function renderReviewImages(review) {
   );
 }
 
-export default function ReviewReports() {
+function renderVisibility(item) {
+  if (item.status) {
+    const meta = COMMENT_STATUS_MAP[item.status] || { color: 'default', label: item.status };
+    return <Tag color={meta.color}>{meta.label}</Tag>;
+  }
+  if (typeof item.isHidden !== 'boolean') return '-';
+  return <Tag color={item.isHidden ? 'red' : 'green'}>{item.isHidden ? '숨김' : '노출'}</Tag>;
+}
+
+export default function ReviewReports({ type = 'REVIEW' }) {
+  const target = REPORT_TARGETS[type];
+  const reportName = `${target.label} 신고`;
+  const processActions = [
+    DISMISS_ACTION,
+    { value: target.hideAction, label: target.hideLabel, danger: true, confirmTitle: target.hideConfirm },
+  ];
+  const navigate = useNavigate();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [processedFilter, setProcessedFilter] = useState(UNPROCESSED_FILTER);
+  const [processedFilter, setProcessedFilter] = useState(ALL_FILTER);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [tablePage, setTablePage] = useState(1);
@@ -284,15 +333,15 @@ export default function ReviewReports() {
 
   const { notification } = App.useApp();
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (size = PAGE_SIZE) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await client.get('/admin/review/report/list', {
+      const res = await client.get(`${target.endpoint}/list`, {
         params: {
           isProcessed: getProcessedParam(processedFilter),
           page: 1,
-          size: PAGE_SIZE,
+          size,
         },
       });
       const { results: list, total: serverTotal } = parsePagedResponse(res);
@@ -300,54 +349,34 @@ export default function ReviewReports() {
       setTotal(serverTotal);
       setHasMore(list.length < serverTotal);
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || '리뷰 신고 조회 실패';
+      const msg = err.response?.data?.message || err.message || `${reportName} 조회 실패`;
       setError(msg);
       notification.error({ message: '조회 실패', description: msg });
     } finally {
       setLoading(false);
     }
-  }, [notification, processedFilter]);
+  }, [notification, processedFilter, reportName, target]);
 
   // 서버가 page/size로 임의 지점을 바로 조회해주므로, 필요한 분량을 한 번에 받아온다.
   const ensureDataForPage = useCallback(async (page, pageSize) => {
     const needed = page * pageSize;
     if (data.length >= needed || !hasMore) return;
 
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await client.get('/admin/review/report/list', {
-        params: {
-          isProcessed: getProcessedParam(processedFilter),
-          page: 1,
-          size: needed,
-        },
-      });
-      const { results: list, total: serverTotal } = parsePagedResponse(res);
-      setData(list);
-      setTotal(serverTotal);
-      setHasMore(list.length < serverTotal);
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || '리뷰 신고 조회 실패';
-      setError(msg);
-      notification.error({ message: '조회 실패', description: msg });
-    } finally {
-      setLoading(false);
-    }
-  }, [data, hasMore, processedFilter, notification]);
+    await fetchData(needed);
+  }, [data, hasMore, fetchData]);
 
   const fetchDetail = useCallback(async (reportId) => {
     setDetailLoading(true);
     try {
-      const res = await client.get(`/admin/review/report/${reportId}`);
-      setDetail(res.data);
+      const res = await client.get(`${target.endpoint}/${reportId}`);
+      setDetail((prev) => (prev?.id === reportId ? res.data : prev));
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || '리뷰 신고 상세 조회 실패';
+      const msg = err.response?.data?.message || err.message || `${reportName} 상세 조회 실패`;
       notification.error({ message: '상세 조회 실패', description: msg });
     } finally {
       setDetailLoading(false);
     }
-  }, [notification]);
+  }, [notification, reportName, target]);
 
   useEffect(() => {
     fetchData();
@@ -369,20 +398,21 @@ export default function ReviewReports() {
   };
 
   const handleProcess = async (record, action) => {
-    const actionMeta = PROCESS_ACTIONS.find((item) => item.value === action);
+    const actionMeta = processActions.find((item) => item.value === action);
     if (!record || !actionMeta) return;
 
     setProcessingId(`${record.id}-${action}`);
     try {
-      await client.post(`/admin/review/report/${record.id}/process`, { action });
+      await client.post(`${target.endpoint}/${record.id}/process`, { action });
       notification.success({
         message: '처리 완료',
-        description: `리뷰 신고가 ${actionMeta.label}(으)로 처리되었습니다.`,
+        description: `${reportName}가 ${actionMeta.label}(으)로 처리되었습니다.`,
       });
       closeDetail();
-      fetchData();
+      // Refetch through the current page; otherwise pages past PAGE_SIZE come back empty.
+      fetchData(Math.max(PAGE_SIZE, tablePage * tablePageSize));
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || '리뷰 신고 처리 실패';
+      const msg = err.response?.data?.message || err.message || `${reportName} 처리 실패`;
       notification.error({ message: '처리 실패', description: msg });
     } finally {
       setProcessingId(null);
@@ -406,7 +436,7 @@ export default function ReviewReports() {
           닫기
         </Button>
         <Space>
-          {PROCESS_ACTIONS.map((action) => (
+          {processActions.map((action) => (
             <Popconfirm
               key={action.value}
               title={action.confirmTitle}
@@ -429,22 +459,23 @@ export default function ReviewReports() {
     );
   };
 
-  const renderReviewSummary = (review) => (
-    <ReviewSummary>
-      <ReviewContent ellipsis>
-        {review?.content || '리뷰 내용 없음'}
-      </ReviewContent>
-      <ReviewMeta>
-        <Typography.Text type="secondary">{getStoreLabel(review) || '상점명 없음'}</Typography.Text>
-        {review?.isHidden && <Tag color="red" style={{ marginInlineEnd: 0 }}>숨김</Tag>}
-      </ReviewMeta>
-    </ReviewSummary>
+  const renderItemSummary = (item) => (
+    <ItemSummary>
+      <ItemContent ellipsis>
+        {item?.content || `${target.label} 내용 없음`}
+      </ItemContent>
+      <ItemMeta>
+        <Typography.Text type="secondary">{getStoreLabel(item) || '상점명 없음'}</Typography.Text>
+        {item?.isHidden && <Tag color="red" style={{ marginInlineEnd: 0 }}>숨김</Tag>}
+      </ItemMeta>
+    </ItemSummary>
   );
 
   const renderDetailContent = () => {
     if (!detail) return null;
 
     const processStatus = getProcessStatus(detail.isProcessed);
+    const item = detail[target.dataKey];
 
     return (
       <>
@@ -482,30 +513,32 @@ export default function ReviewReports() {
           </DetailDescriptions>
 
           <DetailSection>
-            <SectionTitle level={5}>신고 대상 리뷰</SectionTitle>
-            {detail.review ? (
+            <SectionTitle level={5}>신고 대상 {target.label}</SectionTitle>
+            {item ? (
               <DetailDescriptions bordered column={1} size="small">
-                <Descriptions.Item label="리뷰 ID">{detail.review.reviewId}</Descriptions.Item>
+                <Descriptions.Item label={`${target.label} ID`}>{item[target.idKey]}</Descriptions.Item>
+                {type === 'COMMENT' && (
+                  <Descriptions.Item label="리뷰 ID">{item.reviewId}</Descriptions.Item>
+                )}
+                {item.parentCommentId && (
+                  <Descriptions.Item label="상위 댓글 ID">{item.parentCommentId}</Descriptions.Item>
+                )}
                 <Descriptions.Item label="내용">
                   <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                    {detail.review.content || '-'}
+                    {item.content || '-'}
                   </Typography.Paragraph>
                 </Descriptions.Item>
-                <Descriptions.Item label="사진">{renderReviewImages(detail.review)}</Descriptions.Item>
-                <Descriptions.Item label="대상 스토어">{renderStoreInfo(detail.review)}</Descriptions.Item>
-                <Descriptions.Item label="작성자">{renderReviewAuthor(detail.review)}</Descriptions.Item>
-                <Descriptions.Item label="노출 상태">
-                  <Tag color={detail.review.isHidden ? 'red' : 'green'}>
-                    {detail.review.isHidden ? '숨김' : '노출'}
-                  </Tag>
-                </Descriptions.Item>
-                <Descriptions.Item label="작성일">{formatDate(detail.review.createdAt)}</Descriptions.Item>
+                <Descriptions.Item label="사진">{renderImages(item)}</Descriptions.Item>
+                <Descriptions.Item label="대상 스토어">{renderStoreInfo(item)}</Descriptions.Item>
+                <Descriptions.Item label="작성자">{renderAuthor(item)}</Descriptions.Item>
+                <Descriptions.Item label="노출 상태">{renderVisibility(item)}</Descriptions.Item>
+                <Descriptions.Item label="작성일">{formatDate(item.createdAt)}</Descriptions.Item>
               </DetailDescriptions>
             ) : (
               <Result
                 status="info"
-                title="대상 리뷰 정보가 없습니다"
-                subTitle="리뷰가 삭제되었거나 서버에서 상세 정보를 내려주지 않았습니다."
+                title={`대상 ${target.label} 정보가 없습니다`}
+                subTitle="삭제되었거나 서버에서 상세 정보를 내려주지 않았습니다."
               />
             )}
           </DetailSection>
@@ -522,10 +555,10 @@ export default function ReviewReports() {
       width: 90,
     },
     {
-      title: '리뷰',
-      key: 'review',
+      title: target.label,
+      key: target.dataKey,
       ellipsis: true,
-      render: (_, record) => renderReviewSummary(record.review),
+      render: (_, record) => renderItemSummary(record[target.dataKey]),
     },
     {
       title: '신고 사유',
@@ -574,12 +607,17 @@ export default function ReviewReports() {
     },
   ];
 
+  const targetTabs = (
+    <Tabs activeKey={target.path} items={TARGET_TABS} onChange={(path) => navigate(path)} />
+  );
+
   if (error && data.length === 0) {
     return (
       <div>
         <Header>
-          <Typography.Title level={4} style={{ margin: 0 }}>리뷰 신고</Typography.Title>
+          <Typography.Title level={4} style={{ margin: 0 }}>리뷰/댓글 신고</Typography.Title>
         </Header>
+        {targetTabs}
         <Result
           status="warning"
           title="데이터를 불러올 수 없습니다"
@@ -593,7 +631,7 @@ export default function ReviewReports() {
   return (
     <div>
       <Header>
-        <Typography.Title level={4} style={{ margin: 0 }}>리뷰 신고</Typography.Title>
+        <Typography.Title level={4} style={{ margin: 0 }}>리뷰/댓글 신고</Typography.Title>
         <Select
           value={processedFilter}
           options={PROCESSED_FILTER_OPTIONS}
@@ -602,10 +640,13 @@ export default function ReviewReports() {
         />
       </Header>
 
+      {targetTabs}
+
       <StyledTable
         columns={columns}
         dataSource={data}
         rowKey="id"
+        scroll={{ x: 900 }}
         loading={loading}
         rowClassName={(record) => (!record.isProcessed ? 'unprocessed-report-row' : '')}
         pagination={{
@@ -624,7 +665,7 @@ export default function ReviewReports() {
       />
 
       <Modal
-        title="리뷰 신고 관리"
+        title={`${reportName} 관리`}
         open={detailOpen}
         onCancel={closeDetail}
         footer={renderModalFooter()}
