@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Card, Input, Button, Typography, App } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
@@ -32,6 +32,7 @@ export default function Login() {
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { notification } = App.useApp();
 
   const handleLogin = async () => {
@@ -48,7 +49,7 @@ export default function Login() {
         throw new Error('not master');
       }
       notification.success({ message: '로그인 성공', description: '관리자 패널에 진입합니다' });
-      navigate('/');
+      navigate(location.state?.from ?? '/', { replace: true });
     } catch {
       sessionStorage.removeItem('masterToken');
       notification.error({ message: '로그인 실패', description: '마스터 토큰이 아니거나 유효하지 않은 토큰입니다' });

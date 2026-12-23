@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
 import Login from './pages/Login';
@@ -19,8 +19,9 @@ import AppNotices from './pages/AppNotices';
 import Regions from './pages/Regions';
 
 function PrivateRoute({ children }) {
+  const location = useLocation();
   const token = sessionStorage.getItem('masterToken');
-  return token ? children : <Navigate to="/login" replace />;
+  return token ? children : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
 export default function App() {

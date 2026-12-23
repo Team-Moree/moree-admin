@@ -21,7 +21,8 @@ client.interceptors.response.use(
   (err) => {
     if (err.response?.status === 401 && !window.location.pathname.startsWith('/login')) {
       sessionStorage.removeItem('masterToken');
-      window.location.href = '/login';
+      // PrivateRoute redirects to /login and remembers the current page.
+      window.location.reload();
     }
     return Promise.reject(err);
   }
