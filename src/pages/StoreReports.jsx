@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Table, Tag, Typography, Result, Button, App, Select, Space, Modal,
+  Tag, Typography, Result, Button, App, Select, Space, Modal,
   Descriptions, Popconfirm, Form, Input, Spin, Alert, Tabs, Segmented,
 } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
 import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
-import { parsePagedResponse } from '../utils/pagedList';
+import { ProcessStatusTag, ReportFilter, ReportTable, useReportList } from './reportList';
 import {
   FEEDBACK_TABS,
   buildStoreApplyRequest,
@@ -34,24 +34,6 @@ const ModalFooter = styled.div`
   width: 100%;
 `;
 
-const StyledTable = styled(Table)`
-  .unprocessed-feedback-row > td {
-    background: #fff8e8 !important;
-  }
-
-  .unprocessed-feedback-row:hover > td {
-    background: #fff1cc !important;
-  }
-
-  .unprocessed-feedback-row > td:first-child {
-    box-shadow: inset 4px 0 0 #faad14;
-  }
-`;
-
-const PAGE_SIZE = 50;
-const ALL_FILTER = 'ALL';
-const UNPROCESSED_FILTER = 'UNPROCESSED';
-const PROCESSED_FILTER = 'PROCESSED';
 const DAUM_POSTCODE_SCRIPT_URL = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 
 const FEEDBACK_TYPE_MAP = {
@@ -63,11 +45,6 @@ const FEEDBACK_TAB_ITEMS = [
   { key: FEEDBACK_TABS.REPORT, label: FEEDBACK_TYPE_MAP.REPORT.label },
   { key: FEEDBACK_TABS.EDIT_REQUEST, label: FEEDBACK_TYPE_MAP.EDIT_REQUEST.label },
 ];
-
-const PROCESS_STATUS_MAP = {
-  true: { color: 'green', label: '처리 완료' },
-  false: { color: 'orange', label: '처리 필요' },
-};
 
 const PROCESS_ACTION_MAP = {
   DISMISS: '기각',
@@ -86,17 +63,7 @@ const TYPE_LABEL_MAP = {
 const LINK_TITLE_OPTIONS = ['홈페이지', '사전예약', '인스타그램', 'X', '커뮤니티', '오픈채팅']
   .map((label) => ({ value: label, label }));
 
-const getProcessedParam = (filter) => {
-  if (filter === PROCESSED_FILTER) return true;
-  if (filter === UNPROCESSED_FILTER) return false;
-  return undefined;
-};
-
 const getRowKey = (record) => `${record.feedbackType}-${record.id}`;
-
-const getProcessStatus = (isProcessed) => (isProcessed === true
-  ? PROCESS_STATUS_MAP.true
-  : PROCESS_STATUS_MAP.false);
 
 const formatDateTime = (value) => (value ? new Date(value).toLocaleString('ko-KR') : '-');
 
@@ -220,15 +187,19 @@ const buildStoreFormValues = (store) => ({
 
 export default function StoreReports() {
   const [form] = Form.useForm();
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
   const [activeFeedbackType, setActiveFeedbackType] = useState(FEEDBACK_TABS.REPORT);
-  const [processedFilter, setProcessedFilter] = useState(ALL_FILTER);
-  const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [tablePage, setTablePage] = useState(1);
-  const [tablePageSize, setTablePageSize] = useState(20);
+  const sortItems = useCallback(
+    (items) => sortStoreFeedbackItems(
+      normalizeStoreFeedbackItems(items, activeFeedbackType),
+      activeFeedbackType,
+    ),
+    [activeFeedbackType],
+  );
+  const { data, error, reload, filterProps, tableProps } = useReportList({
+    endpoint: getStoreFeedbackListEndpoint(activeFeedbackType),
+    errorMessage: '스토어 신고/수정 조회 실패',
+    sortItems,
+  });
   const [detail, setDetail] = useState(null);
   const [storeDetailLoading, setStoreDetailLoading] = useState(false);
   const [storeDetailLoaded, setStoreDetailLoaded] = useState(false);
@@ -254,75 +225,6 @@ export default function StoreReports() {
     fetchCategories();
   }, [fetchCategories]);
 
-  const fetchData = useCallback(async ({
-    type = activeFeedbackType,
-    processed = processedFilter,
-  } = {}) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = { page: 1, size: PAGE_SIZE };
-      const isProcessed = getProcessedParam(processed);
-
-      if (isProcessed !== undefined) params.isProcessed = isProcessed;
-
-      const res = await client.get(getStoreFeedbackListEndpoint(type), { params });
-      const { results, total: serverTotal } = parsePagedResponse(res);
-      const list = normalizeStoreFeedbackItems(results, type);
-
-      setData(list);
-      setTotal(serverTotal);
-      setHasMore(list.length < serverTotal);
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || '스토어 신고/수정 조회 실패';
-      setError(msg);
-      notification.error({ message: '조회 실패', description: msg });
-    } finally {
-      setLoading(false);
-    }
-  }, [activeFeedbackType, notification, processedFilter]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  useEffect(() => {
-    setTablePage(1);
-  }, [activeFeedbackType, processedFilter]);
-
-  const sortedData = useMemo(
-    () => sortStoreFeedbackItems(data, activeFeedbackType),
-    [activeFeedbackType, data],
-  );
-
-  // 서버가 page/size로 임의 지점을 바로 조회해주므로, 필요한 분량을 한 번에 받아온다.
-  const ensureDataForPage = useCallback(async (page, pageSize) => {
-    const needed = page * pageSize;
-    if (data.length >= needed || !hasMore) return;
-
-    setLoading(true);
-    setError(null);
-    try {
-      const params = { page: 1, size: needed };
-      const isProcessed = getProcessedParam(processedFilter);
-      if (isProcessed !== undefined) params.isProcessed = isProcessed;
-
-      const res = await client.get(getStoreFeedbackListEndpoint(activeFeedbackType), { params });
-      const { results, total: serverTotal } = parsePagedResponse(res);
-      const list = normalizeStoreFeedbackItems(results, activeFeedbackType);
-
-      setData(list);
-      setTotal(serverTotal);
-      setHasMore(list.length < serverTotal);
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || '스토어 신고/수정 조회 실패';
-      setError(msg);
-      notification.error({ message: '조회 실패', description: msg });
-    } finally {
-      setLoading(false);
-    }
-  }, [data, hasMore, activeFeedbackType, processedFilter, notification]);
-
   const handleCloseDetail = () => {
     setDetail(null);
     setStoreDetailLoading(false);
@@ -332,9 +234,6 @@ export default function StoreReports() {
 
   const handleTabChange = (nextType) => {
     handleCloseDetail();
-    setData([]);
-    setTotal(0);
-    setHasMore(false);
     setActiveFeedbackType(nextType);
   };
 
@@ -379,7 +278,7 @@ export default function StoreReports() {
       const actionLabel = action === 'HIDE_STORE' ? '상점 숨김' : '기각';
       notification.success({ message: '처리 완료', description: `신고가 ${actionLabel}(으)로 처리되었습니다.` });
       handleCloseDetail();
-      fetchData();
+      reload();
     } catch (err) {
       const msg = err.response?.data?.message || err.message || '신고 처리 실패';
       notification.error({ message: '처리 실패', description: msg });
@@ -413,7 +312,7 @@ export default function StoreReports() {
       await client.post(`/admin/store/edit-request/${detail.id}/apply`, buildStoreApplyRequest(values));
       notification.success({ message: '반영 완료', description: '수정 요청이 스토어에 반영되었습니다.' });
       handleCloseDetail();
-      fetchData();
+      reload();
     } catch (err) {
       const msg = err.response?.data?.message || err.message || '수정 요청 반영 실패';
       notification.error({ message: '반영 실패', description: msg });
@@ -755,9 +654,7 @@ export default function StoreReports() {
             </Tag>
           </Descriptions.Item>
           <Descriptions.Item label="처리 상태">
-            <Tag color={getProcessStatus(detail.isProcessed).color}>
-              {getProcessStatus(detail.isProcessed).label}
-            </Tag>
+            <ProcessStatusTag isProcessed={detail.isProcessed} />
           </Descriptions.Item>
           {detail.isProcessed && (
             <Descriptions.Item label="처리일">{formatDateTime(detail.processedAt)}</Descriptions.Item>
@@ -821,10 +718,7 @@ export default function StoreReports() {
     dataIndex: 'isProcessed',
     key: 'isProcessed',
     width: 110,
-    render: (isProcessed) => {
-      const mappedStatus = getProcessStatus(isProcessed);
-      return <Tag color={mappedStatus.color}>{mappedStatus.label}</Tag>;
-    },
+    render: (isProcessed) => <ProcessStatusTag isProcessed={isProcessed} />,
   };
 
   const createdAtColumn = {
@@ -918,7 +812,7 @@ export default function StoreReports() {
           status="warning"
           title="데이터를 불러올 수 없습니다"
           subTitle={error}
-          extra={<Button type="primary" onClick={() => fetchData()}>다시 시도</Button>}
+          extra={<Button type="primary" onClick={reload}>다시 시도</Button>}
         />
       </div>
     );
@@ -928,44 +822,14 @@ export default function StoreReports() {
     <div>
       <Header>
         <Typography.Title level={4} style={{ margin: 0 }}>스토어 신고/수정</Typography.Title>
-        <Space wrap>
-          <Select
-            value={processedFilter}
-            onChange={setProcessedFilter}
-            style={{ width: 140 }}
-            options={[
-              { value: ALL_FILTER, label: '전체 상태' },
-              { value: UNPROCESSED_FILTER, label: '처리 필요' },
-              { value: PROCESSED_FILTER, label: '처리 완료' },
-            ]}
-          />
-        </Space>
+        <ReportFilter {...filterProps} />
       </Header>
       <Tabs
         activeKey={activeFeedbackType}
         items={FEEDBACK_TAB_ITEMS}
         onChange={handleTabChange}
       />
-      <StyledTable
-        columns={columns}
-        dataSource={sortedData}
-        rowKey={getRowKey}
-        loading={loading}
-        rowClassName={(record) => (!record.isProcessed ? 'unprocessed-feedback-row' : '')}
-        pagination={{
-          current: tablePage,
-          pageSize: tablePageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (count) => `총 ${count}건`,
-          onChange: async (page, pageSize) => {
-            await ensureDataForPage(page, pageSize);
-            setTablePage(page);
-            setTablePageSize(pageSize);
-          },
-        }}
-        size="middle"
-      />
+      <ReportTable columns={columns} rowKey={getRowKey} {...tableProps} />
       <Modal
         title={detail?.feedbackType === 'REPORT' ? '스토어 신고 관리' : '스토어 수정 요청 관리'}
         open={!!detail}

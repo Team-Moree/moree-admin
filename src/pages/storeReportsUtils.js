@@ -78,7 +78,7 @@ const toTimestamp = (value) => {
 
 const getStoreId = (item) => item?.storeId ?? item?.store?.storeId ?? '';
 
-const compareProcessStatus = (a, b) => Number(a.isProcessed === true) - Number(b.isProcessed === true);
+export const compareProcessStatus = (a, b) => Number(a.isProcessed === true) - Number(b.isProcessed === true);
 
 const countUnprocessedReportsByStore = (items) => items.reduce((counts, item) => {
   if (item.feedbackType !== FEEDBACK_TABS.REPORT || item.isProcessed === true) return counts;

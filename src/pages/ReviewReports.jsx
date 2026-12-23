@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   App,
@@ -7,10 +7,8 @@ import {
   Image,
   Popconfirm,
   Result,
-  Select,
   Space,
   Spin,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -19,7 +17,7 @@ import {
 import { EditOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
-import { parsePagedResponse } from '../utils/pagedList';
+import { ProcessStatusTag, ReportFilter, ReportTable, useReportList } from './reportList';
 
 const Header = styled.div`
   display: flex;
@@ -46,25 +44,6 @@ const ModalFooter = styled.div`
   width: 100%;
 `;
 
-const StyledTable = styled(Table)`
-  .ant-table-thead > tr > th {
-    white-space: nowrap;
-    word-break: keep-all;
-  }
-
-  .unprocessed-report-row > td {
-    background: #fff8e8 !important;
-  }
-
-  .unprocessed-report-row:hover > td {
-    background: #fff1cc !important;
-  }
-
-  .unprocessed-report-row > td:first-child {
-    box-shadow: inset 4px 0 0 #faad14;
-  }
-`;
-
 const DetailDescriptions = styled(Descriptions)`
   .ant-descriptions-item-label {
     width: 160px;
@@ -89,22 +68,6 @@ const ItemContent = styled(Typography.Text)`
   max-width: 420px;
   margin-top: 2px;
 `;
-
-const PAGE_SIZE = 50;
-const ALL_FILTER = 'ALL';
-const UNPROCESSED_FILTER = 'UNPROCESSED';
-const PROCESSED_FILTER = 'PROCESSED';
-
-const PROCESSED_FILTER_OPTIONS = [
-  { value: ALL_FILTER, label: '전체 상태' },
-  { value: UNPROCESSED_FILTER, label: '처리 필요' },
-  { value: PROCESSED_FILTER, label: '처리 완료' },
-];
-
-const PROCESS_STATUS_MAP = {
-  true: { color: 'green', label: '처리 완료' },
-  false: { color: 'orange', label: '처리 필요' },
-};
 
 const REPORT_TYPE_MAP = {
   HARASSMENT: { color: 'magenta', label: '욕설 및 비속어 사용' },
@@ -180,16 +143,6 @@ function formatDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('ko-KR');
-}
-
-function getProcessedParam(filter) {
-  if (filter === PROCESSED_FILTER) return true;
-  if (filter === UNPROCESSED_FILTER) return false;
-  return undefined;
-}
-
-function getProcessStatus(isProcessed) {
-  return isProcessed === true ? PROCESS_STATUS_MAP.true : PROCESS_STATUS_MAP.false;
 }
 
 function renderReportTypes(types) {
@@ -317,14 +270,10 @@ export default function ReviewReports({ type = 'REVIEW' }) {
     { value: target.hideAction, label: target.hideLabel, danger: true, confirmTitle: target.hideConfirm },
   ];
   const navigate = useNavigate();
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [processedFilter, setProcessedFilter] = useState(ALL_FILTER);
-  const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [tablePage, setTablePage] = useState(1);
-  const [tablePageSize, setTablePageSize] = useState(20);
+  const { data, error, reload, filterProps, tableProps } = useReportList({
+    endpoint: `${target.endpoint}/list`,
+    errorMessage: `${reportName} 조회 실패`,
+  });
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -332,38 +281,6 @@ export default function ReviewReports({ type = 'REVIEW' }) {
   const [processingId, setProcessingId] = useState(null);
 
   const { notification } = App.useApp();
-
-  const fetchData = useCallback(async (size = PAGE_SIZE) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await client.get(`${target.endpoint}/list`, {
-        params: {
-          isProcessed: getProcessedParam(processedFilter),
-          page: 1,
-          size,
-        },
-      });
-      const { results: list, total: serverTotal } = parsePagedResponse(res);
-      setData(list);
-      setTotal(serverTotal);
-      setHasMore(list.length < serverTotal);
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || `${reportName} 조회 실패`;
-      setError(msg);
-      notification.error({ message: '조회 실패', description: msg });
-    } finally {
-      setLoading(false);
-    }
-  }, [notification, processedFilter, reportName, target]);
-
-  // 서버가 page/size로 임의 지점을 바로 조회해주므로, 필요한 분량을 한 번에 받아온다.
-  const ensureDataForPage = useCallback(async (page, pageSize) => {
-    const needed = page * pageSize;
-    if (data.length >= needed || !hasMore) return;
-
-    await fetchData(needed);
-  }, [data, hasMore, fetchData]);
 
   const fetchDetail = useCallback(async (reportId) => {
     setDetailLoading(true);
@@ -377,14 +294,6 @@ export default function ReviewReports({ type = 'REVIEW' }) {
       setDetailLoading(false);
     }
   }, [notification, reportName, target]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  useEffect(() => {
-    setTablePage(1);
-  }, [processedFilter]);
 
   const openDetail = (record) => {
     setDetail(record);
@@ -409,8 +318,7 @@ export default function ReviewReports({ type = 'REVIEW' }) {
         description: `${reportName}가 ${actionMeta.label}(으)로 처리되었습니다.`,
       });
       closeDetail();
-      // Refetch through the current page; otherwise pages past PAGE_SIZE come back empty.
-      fetchData(Math.max(PAGE_SIZE, tablePage * tablePageSize));
+      reload();
     } catch (err) {
       const msg = err.response?.data?.message || err.message || `${reportName} 처리 실패`;
       notification.error({ message: '처리 실패', description: msg });
@@ -474,7 +382,6 @@ export default function ReviewReports({ type = 'REVIEW' }) {
   const renderDetailContent = () => {
     if (!detail) return null;
 
-    const processStatus = getProcessStatus(detail.isProcessed);
     const item = detail[target.dataKey];
 
     return (
@@ -489,7 +396,7 @@ export default function ReviewReports({ type = 'REVIEW' }) {
           <DetailDescriptions bordered column={1} size="small">
             <Descriptions.Item label="신고 ID">{detail.id}</Descriptions.Item>
             <Descriptions.Item label="처리 상태">
-              <Tag color={processStatus.color}>{processStatus.label}</Tag>
+              <ProcessStatusTag isProcessed={detail.isProcessed} />
             </Descriptions.Item>
             {detail.isProcessed && (
               <Descriptions.Item label="처리일">{formatDate(detail.processedAt)}</Descriptions.Item>
@@ -578,11 +485,7 @@ export default function ReviewReports({ type = 'REVIEW' }) {
       dataIndex: 'isProcessed',
       key: 'isProcessed',
       width: 110,
-      render: (isProcessed) => (
-        <Tag color={getProcessStatus(isProcessed).color}>
-          {getProcessStatus(isProcessed).label}
-        </Tag>
-      ),
+      render: (isProcessed) => <ProcessStatusTag isProcessed={isProcessed} />,
     },
     {
       title: '접수일',
@@ -622,7 +525,7 @@ export default function ReviewReports({ type = 'REVIEW' }) {
           status="warning"
           title="데이터를 불러올 수 없습니다"
           subTitle={error}
-          extra={<Button type="primary" onClick={() => fetchData()}>다시 시도</Button>}
+          extra={<Button type="primary" onClick={reload}>다시 시도</Button>}
         />
       </div>
     );
@@ -632,37 +535,12 @@ export default function ReviewReports({ type = 'REVIEW' }) {
     <div>
       <Header>
         <Typography.Title level={4} style={{ margin: 0 }}>리뷰/댓글 신고</Typography.Title>
-        <Select
-          value={processedFilter}
-          options={PROCESSED_FILTER_OPTIONS}
-          onChange={setProcessedFilter}
-          style={{ width: 140 }}
-        />
+        <ReportFilter {...filterProps} />
       </Header>
 
       {targetTabs}
 
-      <StyledTable
-        columns={columns}
-        dataSource={data}
-        rowKey="id"
-        scroll={{ x: 900 }}
-        loading={loading}
-        rowClassName={(record) => (!record.isProcessed ? 'unprocessed-report-row' : '')}
-        pagination={{
-          current: tablePage,
-          pageSize: tablePageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (count) => `총 ${count}건`,
-          onChange: async (page, pageSize) => {
-            await ensureDataForPage(page, pageSize);
-            setTablePage(page);
-            setTablePageSize(pageSize);
-          },
-        }}
-        size="middle"
-      />
+      <ReportTable columns={columns} {...tableProps} />
 
       <Modal
         title={`${reportName} 관리`}
