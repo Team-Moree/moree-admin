@@ -4,10 +4,12 @@ import { CloseOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, Filte
 import styled from 'styled-components';
 import dayjs from 'dayjs';
 import client from '../api/client';
+import FandomTargetField from '../components/FandomTargetField';
 import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
 import StoreMap from '../components/StoreMap';
 import { parsePagedResponse } from '../utils/pagedList';
 import { uploadImagesWithSize } from '../utils/imageUpload';
+import { formatFandomTarget } from '../utils/fandomTarget';
 
 const Header = styled.div`
   display: flex;
@@ -484,10 +486,15 @@ const buildPeriod = (values) => {
   };
 };
 
+const buildFandomTargetIds = (values) => (values.operationType === 'PERMANENT'
+  ? []
+  : (values.fandomTargets || []).map((target) => target.value));
+
 const buildStoreCreateRequest = (values, images) => {
   const request = {
     title: normalizeText(values.title),
     fandomCategoryIds: values.fandomCategoryIds,
+    fandomTargetIds: buildFandomTargetIds(values),
     imageUrls: images.map((image) => image.url),
     images,
     description: normalizeText(values.description),
@@ -524,6 +531,7 @@ const buildStoreCreateRequest = (values, images) => {
 const buildStoreEditRequest = (values, images) => ({
   title: normalizeText(values.title),
   fandomCategoryIds: Array.isArray(values.fandomCategoryIds) ? values.fandomCategoryIds : [],
+  fandomTargetIds: buildFandomTargetIds(values),
   imageUrls: images.map((image) => image.url),
   images,
   description: normalizeText(values.description),
@@ -578,6 +586,10 @@ const getStoreEditFormValues = (store) => {
     fandomCategoryIds: Array.isArray(store?.fandomCategories)
       ? store.fandomCategories.map((item) => item.fandomCategoryId)
       : [],
+    fandomTargets: (store?.fandomTargets || []).map((target) => ({
+      value: target.fandomTargetId,
+      label: formatFandomTarget(target),
+    })),
     keywords: Array.isArray(store?.keywords) ? store.keywords : [],
     useCustomOperationHours,
     operationHoursUndecided: operationHours.length === 0,
@@ -1831,6 +1843,22 @@ export default function Stores() {
                   </div>
                 </div>
                 <div>
+                  <div className="store-detail-label">덕질 대상</div>
+                  <div className="store-detail-value store-detail-value-box">
+                    {detail.fandomTargets?.length
+                      ? (
+                        <div className="store-detail-tag-row">
+                          {detail.fandomTargets.map((target) => (
+                            <Tag key={target.fandomTargetId} style={{ marginInlineEnd: 0 }}>
+                              {formatFandomTarget(target)}
+                            </Tag>
+                          ))}
+                        </div>
+                      )
+                      : '-'}
+                  </div>
+                </div>
+                <div>
                   <div className="store-detail-label">키워드</div>
                   <div className="store-detail-value store-detail-value-box">
                     {normalizeKeywords(detail.keywords).length
@@ -1995,6 +2023,7 @@ export default function Stores() {
               }))}
             />
           </Form.Item>
+          <FandomTargetField />
           <Form.Item
             label="설명"
             name="description"
@@ -2315,6 +2344,7 @@ export default function Stores() {
               }))}
             />
           </Form.Item>
+          <FandomTargetField />
           <Form.Item
             label="설명"
             name="description"
