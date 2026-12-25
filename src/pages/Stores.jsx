@@ -8,6 +8,7 @@ import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
 import StoreMap from '../components/StoreMap';
 import { parsePagedResponse } from '../utils/pagedList';
 import { uploadImagesWithSize } from '../utils/imageUpload';
+import { LINK_TYPE_OPTIONS, toLinkFormValue, toLinkRequest } from '../utils/storeLink';
 
 const Header = styled.div`
   display: flex;
@@ -62,7 +63,7 @@ const StoreForm = styled(Form)`
 
   .store-link-row {
     display: grid !important;
-    grid-template-columns: 180px minmax(280px, 1fr) auto;
+    grid-template-columns: 130px 180px minmax(240px, 1fr) auto;
     gap: 8px;
     align-items: start;
     width: 100%;
@@ -265,16 +266,6 @@ const formatStorePeriod = (startDate, finishDate) => {
 };
 const isPermanentStore = (store) => !store?.startDate
   || (store.startDate !== UNDECIDED_DATE && !store.finishDate);
-const LINK_TYPE_OPTIONS = [
-  { value: 'HOMEPAGE', label: '홈페이지' },
-  { value: 'PRE_RESERVATION', label: '사전예약' },
-  { value: 'INSTAGRAM', label: '인스타그램' },
-  { value: 'X', label: 'X' },
-  { value: 'COMMUNITY', label: '커뮤니티' },
-  { value: 'OPEN_CHAT', label: '오픈채팅' },
-];
-const LINK_TYPE_LABEL_MAP = Object.fromEntries(LINK_TYPE_OPTIONS.map((option) => [option.value, option.label]));
-const LINK_TYPE_BY_LABEL = Object.fromEntries(LINK_TYPE_OPTIONS.map((option) => [option.label, option.value]));
 const KEYWORD_TAG_STYLE = {
   marginInlineEnd: 0,
   color: '#44546f',
@@ -505,10 +496,7 @@ const buildStoreCreateRequest = (values, images) => {
     phoneNumber: normalizeOptionalText(values.phoneNumber),
     links: compactList(values.links)
       .filter((item) => item?.type || item?.link)
-      .map((item) => ({
-        type: normalizeText(item.type),
-        link: normalizeText(item.link),
-      })),
+      .map(toLinkRequest),
   };
 
   const period = buildPeriod(values);
@@ -541,10 +529,7 @@ const buildStoreEditRequest = (values, images) => ({
   operationHours: buildOperationHours(values),
   links: compactList(values.links)
     .filter((item) => item?.type || item?.link)
-    .map((item) => ({
-      title: LINK_TYPE_LABEL_MAP[item.type] || normalizeText(item.type),
-      link: normalizeText(item.link),
-    })),
+    .map(toLinkRequest),
 });
 
 const getStoreEditFormValues = (store) => {
@@ -589,10 +574,7 @@ const getStoreEditFormValues = (store) => {
       close: operationHourByDay.get(day)?.close || firstHour.close || '20:00',
     })),
     links: Array.isArray(store?.links)
-      ? store.links.map((item) => ({
-        type: item.type || LINK_TYPE_BY_LABEL[item.title] || '',
-        link: item.link || '',
-      }))
+      ? store.links.map(toLinkFormValue)
       : [],
   };
 };
@@ -1930,7 +1912,7 @@ export default function Stores() {
                   ? detail.links.map((item, index) => (
                     <div key={`${item.link}-${index}`}>
                       <a href={item.link} target="_blank" rel="noreferrer">
-                        {LINK_TYPE_LABEL_MAP[item.type] || item.title || item.type || item.link}
+                        {item.title || item.link}
                       </a>
                     </div>
                   ))
@@ -2250,8 +2232,11 @@ export default function Stores() {
                       <Select
                         placeholder="링크 유형"
                         options={LINK_TYPE_OPTIONS}
-                        style={{ width: 180 }}
+                        style={{ width: 130 }}
                       />
+                    </Form.Item>
+                    <Form.Item {...restField} name={[name, 'title']}>
+                      <Input placeholder="표시 이름 (선택)" maxLength={200} style={{ width: 180 }} />
                     </Form.Item>
                     <Form.Item
                       {...restField}
@@ -2268,7 +2253,7 @@ export default function Stores() {
                     </Button>
                   </Space>
                 ))}
-                <Button onClick={() => add({ type: '', link: '' })}>
+                <Button onClick={() => add()}>
                   링크 추가
                 </Button>
               </Space>
@@ -2661,8 +2646,11 @@ export default function Stores() {
                       <Select
                         placeholder="링크 유형"
                         options={LINK_TYPE_OPTIONS}
-                        style={{ width: 180 }}
+                        style={{ width: 130 }}
                       />
+                    </Form.Item>
+                    <Form.Item {...restField} name={[name, 'title']}>
+                      <Input placeholder="표시 이름 (선택)" maxLength={200} style={{ width: 180 }} />
                     </Form.Item>
                     <Form.Item
                       {...restField}
@@ -2679,7 +2667,7 @@ export default function Stores() {
                     </Button>
                   </Space>
                 ))}
-                <Button onClick={() => add({ type: '', link: '' })}>
+                <Button onClick={() => add()}>
                   링크 추가
                 </Button>
               </Space>

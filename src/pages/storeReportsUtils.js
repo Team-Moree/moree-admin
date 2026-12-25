@@ -1,3 +1,5 @@
+import { toLinkRequest } from '../utils/storeLink.js';
+
 export const FEEDBACK_TABS = {
   REPORT: 'REPORT',
   EDIT_REQUEST: 'EDIT_REQUEST',
@@ -63,11 +65,8 @@ export const buildStoreApplyRequest = (values) => ({
     : [],
   links: Array.isArray(values.links)
     ? values.links
-      .filter((item) => item?.title || item?.link)
-      .map((item) => ({
-        title: normalizeRequiredTextValue(item.title),
-        link: trimTextValue(item.link) || '',
-      }))
+      .filter((item) => item?.type || item?.link)
+      .map(toLinkRequest)
     : [],
 });
 
