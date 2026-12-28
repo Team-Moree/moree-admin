@@ -7,6 +7,7 @@ import { EditOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
 import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
+import { MAX_STORE_KEYWORDS } from '../utils/storeKeyword';
 import { LINK_TYPE_OPTIONS, toLinkFormValue } from '../utils/storeLink';
 import { ProcessStatusTag, ReportFilter, ReportTable, useReportList } from './reportList';
 import {
@@ -525,7 +526,7 @@ export default function StoreReports() {
                       </Button>
                     </Space>
                   ))}
-                  <Button disabled={fields.length >= 5} onClick={() => add('')}>
+                  <Button disabled={fields.length >= MAX_STORE_KEYWORDS} onClick={() => add('')}>
                     키워드 추가
                   </Button>
                 </Space>
