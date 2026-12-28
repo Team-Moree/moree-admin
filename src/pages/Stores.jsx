@@ -8,6 +8,7 @@ import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
 import StoreMap from '../components/StoreMap';
 import { parsePagedResponse } from '../utils/pagedList';
 import { uploadImagesWithSize } from '../utils/imageUpload';
+import { MAX_STORE_KEYWORDS } from '../utils/storeKeyword';
 import { LINK_TYPE_OPTIONS, toLinkFormValue, toLinkRequest } from '../utils/storeLink';
 
 const Header = styled.div`
@@ -2012,7 +2013,7 @@ export default function Stores() {
                       </Button>
                     </Space>
                   ))}
-                  <Button disabled={fields.length >= 5} onClick={() => add('')}>
+                  <Button disabled={fields.length >= MAX_STORE_KEYWORDS} onClick={() => add('')}>
                     키워드 추가
                   </Button>
                 </Space>
@@ -2335,7 +2336,7 @@ export default function Stores() {
                       </Button>
                     </Space>
                   ))}
-                  <Button disabled={fields.length >= 5} onClick={() => add('')}>
+                  <Button disabled={fields.length >= MAX_STORE_KEYWORDS} onClick={() => add('')}>
                     키워드 추가
                   </Button>
                 </Space>
