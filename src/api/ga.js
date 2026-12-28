@@ -15,3 +15,7 @@ export function fetchUsageTime({ from, to } = {}) {
 export function fetchAppScreens({ from, to } = {}) {
   return gaClient.get('/app-screens', { params: { from, to } }).then((res) => res.data);
 }
+
+export function fetchPushOpens({ from, to } = {}) {
+  return gaClient.get('/push-opens', { params: { from, to } }).then((res) => res.data);
+}

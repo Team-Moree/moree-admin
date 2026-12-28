@@ -5,6 +5,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { fetchAppOpenHours, fetchPushTargets } from '../../api/dashboard';
 import { SoftCard, Toolbar, HintText, COLORS, ErrorAlert, ReloadButton, ClickText, formatDate, formatNumber, useRemote } from './ui';
 import { MemberDrawer } from './InsightDrawers';
+import PushOpens from './PushOpens';
 
 const { Text } = Typography;
 
@@ -137,6 +138,9 @@ function PushTargets() {
 export default function PushTab() {
   return (
     <Row gutter={[16, 16]}>
+      <Col span={24}>
+        <PushOpens />
+      </Col>
       <Col span={24}>
         <AppOpenHours />
       </Col>
