@@ -17,6 +17,9 @@ const PUSH_TYPES = [
   { key: 'store_approved', name: '행사 등록 승인', color: SERIES_COLORS[3] },
   { key: 'follow', name: '팔로우', color: SERIES_COLORS[4] },
   { key: 'bookmark_saved', name: '북마크 저장', color: SERIES_COLORS[5] },
+  { key: 'review_like', name: '후기 좋아요', color: SERIES_COLORS[1] },
+  { key: 'review_comment', name: '후기 댓글', color: SERIES_COLORS[0] },
+  { key: 'review_reply', name: '후기 답글', color: SERIES_COLORS[2] },
   { key: 'admin_test', name: '어드민 테스트', color: NEUTRAL },
   { key: 'unknown', name: '종류 미상', color: NEUTRAL },
 ];
