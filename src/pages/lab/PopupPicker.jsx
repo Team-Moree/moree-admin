@@ -30,6 +30,17 @@ const PhotoButton = styled.button`
   }
 `;
 
+const Description = styled.div`
+  max-height: 220px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: #fafafa;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+`;
+
 const Option = styled.div`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -141,6 +152,14 @@ export default function PopupPicker({ onSelect, onPhoto }) {
             </PhotoButton>
           ))}
         </Photos>
+      )}
+      {popup?.description && (
+        <Description>
+          <Typography.Text strong>스토어 설명</Typography.Text>
+          <Typography.Paragraph copyable={{ text: popup.description }} style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>
+            {popup.description}
+          </Typography.Paragraph>
+        </Description>
       )}
     </Form.Item>
   );

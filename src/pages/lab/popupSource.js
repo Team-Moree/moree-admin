@@ -66,7 +66,7 @@ export async function searchPopups(search) {
 
 export async function fetchPopup(storeId) {
   const { data } = await client.get(`/admin/store/${storeId}`);
-  return data;
+  return { ...data, images: data.images ?? (data.imageUrls ?? []).map((url) => ({ url })) };
 }
 
 export async function fetchPopupImage(imageUrl) {
