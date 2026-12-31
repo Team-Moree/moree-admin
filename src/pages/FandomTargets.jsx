@@ -4,11 +4,12 @@ import {
   Select, Space, Modal, Form, Descriptions, Checkbox, Upload, Popconfirm,
 } from 'antd';
 import {
-  SearchOutlined, EditOutlined, PlusOutlined, UploadOutlined, DeleteOutlined,
+  SearchOutlined, EditOutlined, PlusOutlined, UploadOutlined, DeleteOutlined, DownloadOutlined,
 } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
 import { uploadImages } from '../utils/imageUpload';
+import { downloadFandomTargetExcel } from '../utils/fandomTargetExcel';
 
 const Header = styled.div`
   display: flex;
@@ -84,6 +85,8 @@ export default function FandomTargets() {
 
   // 삭제 중인 대상 id (버튼 로딩 표시용)
   const [deletingId, setDeletingId] = useState(null);
+
+  const [downloading, setDownloading] = useState(false);
 
   // 카테고리 목록
   const [categories, setCategories] = useState([]);
@@ -269,6 +272,22 @@ export default function FandomTargets() {
       });
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const { approved, others } = await downloadFandomTargetExcel();
+      notification.success({
+        message: '다운로드 완료',
+        description: `승인 ${approved}건, 대기·거절 ${others}건을 시트로 나눠 저장했습니다.`,
+      });
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || '엑셀 다운로드 실패';
+      notification.error({ message: '다운로드 실패', description: msg });
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -507,6 +526,9 @@ export default function FandomTargets() {
             style={{ width: 300 }}
             allowClear
           />
+          <Button icon={<DownloadOutlined />} onClick={handleDownload} loading={downloading}>
+            전체 엑셀 다운로드
+          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
             덕질 대상 추가
           </Button>
