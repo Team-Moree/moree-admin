@@ -4,6 +4,10 @@ export const RATIOS = {
   app: { width: 1080, height: 1080, label: '앱 모리픽 1:1' },
 };
 
+export const ORIGINAL = 'original';
+
+export const sizeOf = (ratio, photo) => (ratio === ORIGINAL ? photo ?? RATIOS.app : RATIOS[ratio]);
+
 const SAFE_HEIGHT = 1350;
 
 export function frameOf({ height }) {
@@ -1189,6 +1193,13 @@ function drawFollow(ctx, input) {
   return { slack, sticker: null, bubbles: [] };
 }
 
+function drawImageOnly(ctx, input) {
+  ctx.fillStyle = input.color;
+  ctx.fillRect(0, 0, input.width, input.height);
+  const slack = drawPhoto(ctx, input, fullCanvas(input), input.photo ? input.tone : 'cover');
+  return { slack, sticker: null, bubbles: [] };
+}
+
 export const FIELDS = {
   title: { label: '제목', rows: 2, maxLength: 100, placeholder: '팝업 가고 싶다. 글자만\n봐도 그런 생각이 들어.', help: '줄바꿈은 그대로 반영됩니다' },
   subtitle: { label: '부제목', maxLength: 60, placeholder: '12월 <푸른상자> 팝업 스토어' },
@@ -1209,6 +1220,19 @@ export const FIELDS = {
 };
 
 export const TEMPLATES = [
+  {
+    id: 'image',
+    name: '이미지만',
+    description: '글자와 로고 없이 올린 이미지 그대로',
+    ratio: ORIGINAL,
+    defaults: { color: '#FFFFFF', tone: 'contain' },
+    tones: { label: '맞춤', options: [{ value: 'contain', label: '전체 보이기' }, { value: 'cover', label: '꽉 채우기' }] },
+    fields: [],
+    nameField: 'eventName',
+    controls: ['color'],
+    panels: [],
+    draw: drawImageOnly,
+  },
   {
     id: 'bottom-dark',
     name: '하단 제목',
