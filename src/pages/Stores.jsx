@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Table, Tag, Typography, Result, Button, App, Select, Space, Modal, Image, Spin, Popconfirm, Alert, Input, Form, DatePicker, Upload, Switch, Segmented, Badge, Checkbox, Radio } from 'antd';
-import { CloseOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, FilterOutlined, HolderOutlined, PlusOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
+import { CloseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, FilterOutlined, HolderOutlined, PlusOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import dayjs from 'dayjs';
 import client from '../api/client';
@@ -1636,6 +1636,13 @@ export default function Stores() {
               { label: '지도', value: 'map', icon: <EnvironmentOutlined /> },
             ]}
           />
+          <Button
+            icon={<DownloadOutlined />}
+            href="/templates/popup_upload_template.xlsx"
+            download="popup_upload_template.xlsx"
+          >
+            엑셀 양식 다운로드
+          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
             스토어 추가
           </Button>
