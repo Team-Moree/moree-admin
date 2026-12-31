@@ -19,6 +19,16 @@ export default defineConfig(({ mode }) => {
         }),
         // beta 프로필은 baseURL 이 '/api-beta' → 배포의 vercel.json rewrite 와 동일하게
         // 로컬에서도 프록시 대상으로 전달한다. (더 구체적인 prefix 를 먼저 등록)
+        '/store-images-beta': {
+          target: 'https://moree-dev-uploads.s3.ap-northeast-2.amazonaws.com',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/store-images-beta/, ''),
+        },
+        '/store-images': {
+          target: 'https://moree-release-uploads.s3.ap-northeast-2.amazonaws.com',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/store-images/, ''),
+        },
         '/api-beta': {
           target: proxyTarget,
           changeOrigin: true,
