@@ -20,6 +20,7 @@ import {
   MenuUnfoldOutlined,
   MobileOutlined,
   EnvironmentOutlined,
+  ExperimentOutlined,
 } from '@ant-design/icons';
 import styled from 'styled-components';
 import EnvBadge from './EnvBadge';
@@ -71,6 +72,7 @@ const menuItems = [
   { key: '/bookmark-icons', icon: <BookOutlined />, label: '북마크 아이콘' },
   { key: '/app-notices', icon: <MobileOutlined />, label: '앱 업데이트 팝업' },
   { key: '/notifications', icon: <BellOutlined />, label: '푸시 알림 (QA)' },
+  { key: '/lab', icon: <ExperimentOutlined />, label: '실험실' },
   { key: '/metrics', icon: <LineChartOutlined />, label: '서버 메트릭' },
 ];
 

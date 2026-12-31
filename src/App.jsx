@@ -17,6 +17,7 @@ import BookmarkIcons from './pages/BookmarkIcons';
 import Notifications from './pages/Notifications';
 import AppNotices from './pages/AppNotices';
 import Regions from './pages/Regions';
+import Lab from './pages/Lab';
 
 function PrivateRoute({ children }) {
   const location = useLocation();
@@ -51,6 +52,7 @@ export default function App() {
                   <Route path="/notifications" element={<Notifications />} />
                   <Route path="/app-notices" element={<AppNotices />} />
                   <Route path="/regions" element={<Regions />} />
+                  <Route path="/lab" element={<Lab />} />
                 </Routes>
               </ErrorBoundary>
             </Layout>
