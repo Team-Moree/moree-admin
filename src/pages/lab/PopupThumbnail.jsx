@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Checkbox, ColorPicker, Form, Grid, Input, Segmented, Slider, Typography, Upload } from 'antd';
 import { DeleteOutlined, DownloadOutlined, PictureOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
+import PopupPicker from './PopupPicker';
+import { fetchPopupImage, toContent } from './popupSource';
 import {
   EFFECTS, FIELDS, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, stickerCap,
 } from './thumbnailTemplates';
@@ -256,6 +258,7 @@ export default function PopupThumbnail() {
   const dragRef = useRef(null);
   const decodeRef = useRef(0);
   const chipIdRef = useRef(0);
+  const titleRef = useRef(null);
 
   const template = TEMPLATES.find((item) => item.id === look.templateId);
   const panels = panelsOf(template);
@@ -288,11 +291,11 @@ export default function PopupThumbnail() {
 
   const updateView = (patch) => setLook((prev) => ({ ...prev, photoView: { ...prev.photoView, ...patch } }));
 
-  const handlePhoto = async (file) => {
+  const handlePhoto = async (source, failure = '사진을 읽지 못했어요. 다른 이미지 파일을 골라주세요.') => {
     decodeRef.current += 1;
     const request = decodeRef.current;
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const bitmap = await createImageBitmap(await source, { imageOrientation: 'from-image' });
       if (request !== decodeRef.current) {
         bitmap.close();
         return;
@@ -300,8 +303,25 @@ export default function PopupThumbnail() {
       setPhoto(bitmap);
       updateView(INITIAL_VIEW);
     } catch {
-      message.error('사진을 읽지 못했어요. 다른 이미지 파일을 골라주세요.');
+      if (request === decodeRef.current) message.error(failure);
     }
+  };
+
+  const clearPhoto = () => {
+    decodeRef.current += 1;
+    setPhoto(null);
+    updateView(INITIAL_VIEW);
+  };
+
+  const applyPopup = (store) => {
+    const filled = Object.entries(toContent(store)).map(([key, value]) => [key, value.slice(0, FIELDS[key].maxLength)]);
+    updateContent(Object.fromEntries(filled));
+    titleRef.current?.focus({ preventScroll: true });
+  };
+
+  const applyPopupPhoto = (url) => {
+    clearPhoto();
+    if (url) handlePhoto(fetchPopupImage(url), '행사 사진을 불러오지 못했어요. 사진을 직접 골라주세요.');
   };
 
   const handlePointerDown = (event) => {
@@ -447,6 +467,7 @@ export default function PopupThumbnail() {
 
       <Workspace $narrow={isNarrow}>
         <Form layout="vertical">
+          <PopupPicker onSelect={applyPopup} onPhoto={applyPopupPhoto} />
           <Form.Item label={template.photoOptional ? '사진 (선택)' : '사진'}>
             <Upload accept="image/*" showUploadList={false} beforeUpload={(file) => { handlePhoto(file); return false; }}>
               <Button icon={<PictureOutlined />}>{photo ? '사진 바꾸기' : '사진 선택'}</Button>
@@ -458,6 +479,7 @@ export default function PopupThumbnail() {
             return (
               <Form.Item key={key} label={label} extra={help}>
                 <Field
+                  ref={key === 'title' ? titleRef : undefined}
                   value={content[key]}
                   onChange={(e) => updateContent({ [key]: e.target.value })}
                   maxLength={maxLength}
