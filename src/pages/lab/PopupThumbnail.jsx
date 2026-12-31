@@ -2,14 +2,51 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, ColorPicker, Form, Grid, Input, Segmented, Slider, Typography, Upload } from 'antd';
 import { DownloadOutlined, PictureOutlined, UndoOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
-import { RATIOS, SAFE_HEIGHT, TEMPLATES, loadFonts, render } from './thumbnailTemplates';
+import {
+  EFFECTS, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, stickerCap,
+} from './thumbnailTemplates';
 
 const LOGO_URL = '/lab/moree-logo.png';
 const INITIAL_VIEW = { zoom: 1, x: 0, y: 0 };
+const INITIAL_PLACEMENT = { extraPos: null, stickerPos: null, stickerSize: null, photoView: INITIAL_VIEW };
 const DEFAULT_LOOKS = Object.fromEntries(TEMPLATES.map((template) => [
   template.id,
-  { templateId: template.id, color: template.defaults.color, extraPos: template.defaults.extraPos, photoView: INITIAL_VIEW },
+  { templateId: template.id, color: template.defaults.color, ...INITIAL_PLACEMENT },
 ]));
+const NO_STICKER = 'none';
+const EFFECT_OPTIONS = EFFECTS.map(({ id, name }) => ({ value: id, label: name }));
+const stickerImages = new Map();
+
+const stickerIdOf = (content, templateId) => (
+  content.sticker ?? TEMPLATES.find((template) => template.id === templateId).defaults.sticker ?? NO_STICKER
+);
+
+function loadSticker(id) {
+  if (!stickerImages.has(id)) {
+    const image = new Image();
+    image.src = `/lab/stickers/${id}.webp`;
+    stickerImages.set(id, image.decode().then(() => image).catch((error) => {
+      stickerImages.delete(id);
+      throw error;
+    }));
+  }
+  return stickerImages.get(id);
+}
+
+function useSticker(id, onError) {
+  const [loaded, setLoaded] = useState({ id: NO_STICKER, image: null });
+  useEffect(() => {
+    if (id === NO_STICKER) return undefined;
+    let stale = false;
+    loadSticker(id)
+      .then((image) => { if (!stale) setLoaded({ id, image }); })
+      .catch(() => { if (!stale) onError?.(); });
+    return () => {
+      stale = true;
+    };
+  }, [id, onError]);
+  return loaded.id === id ? loaded.image : null;
+}
 
 const ICON_OPTIONS = [
   { label: '책', value: 'book' },
@@ -25,7 +62,7 @@ const RATIO_OPTIONS = Object.entries(RATIOS).map(([value, { label }]) => ({ valu
 
 const Picker = styled.div`
   display: grid;
-  grid-template-columns: ${(p) => (p.$mobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(5, minmax(0, 128px))')};
+  grid-template-columns: ${(p) => (p.$mobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 128px))')};
   gap: 10px;
   margin-bottom: 20px;
 `;
@@ -75,6 +112,34 @@ const Preview = styled.div`
   }
 `;
 
+const StickerGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+`;
+
+const StickerItem = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+  padding: 4px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  background: #fff;
+  border: 2px solid ${(p) => (p.$selected ? '#222' : '#f0f0f0')};
+  border-radius: 8px;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+`;
+
 const Row = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -88,18 +153,20 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
 const panAxis = (from, delta, slack) => (slack > 0.5 ? clamp(from + delta / slack, -1, 1) : from);
 
-function makeInput(ratio, content, look, photo, logo) {
+function makeInput(ratio, content, look, photo, logo, sticker) {
   const { width, height } = RATIOS[ratio];
   return {
     ...content,
     width,
     height,
-    safeTop: (height - SAFE_HEIGHT) / 2,
     photo,
     logo,
+    sticker,
     photoView: look.photoView,
     color: look.color,
     extraPos: look.extraPos,
+    stickerPos: look.stickerPos,
+    stickerSize: look.stickerSize,
   };
 }
 
@@ -111,11 +178,19 @@ function toCanvasPoint(event) {
   return { x: (event.clientX - rect.left) * scale, y: (event.clientY - rect.top) * scale };
 }
 
-function ThumbnailCanvas({ ratio, content, look, photo, logo, width, onLayout, ...props }) {
+const contains = (box, point) => Boolean(box)
+  && point.x >= box.x && point.x <= box.x + box.width
+  && point.y >= box.y && point.y <= box.y + box.height;
+
+function ThumbnailCanvas({ ratio, content, look, photo, logo, width, onLayout, onStickerError, ...props }) {
   const ref = useRef(null);
   const [readyText, setReadyText] = useState(null);
   const [fontVersion, setFontVersion] = useState(0);
-  const input = useMemo(() => makeInput(ratio, content, look, photo, logo), [ratio, content, look, photo, logo]);
+  const sticker = useSticker(stickerIdOf(content, look.templateId), onStickerError);
+  const input = useMemo(
+    () => makeInput(ratio, content, look, photo, logo, sticker),
+    [ratio, content, look, photo, logo, sticker],
+  );
   const text = textOf(content);
 
   useEffect(() => {
@@ -147,18 +222,24 @@ export default function PopupThumbnail() {
   const { message } = App.useApp();
   const screens = Grid.useBreakpoint();
   const isNarrow = screens.lg === false;
-  const [content, setContent] = useState({ title: '', subtitle: '', extra: '', icon: 'book' });
+  const [content, setContent] = useState({
+    title: '', subtitle: '', extra: '', icon: 'book', effect: 'none', sticker: null,
+  });
   const [look, setLook] = useState(DEFAULT_LOOKS[TEMPLATES[0].id]);
   const [ratio, setRatio] = useState('reel');
   const [photo, setPhoto] = useState(null);
   const [logo, setLogo] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [drawnSticker, setDrawnSticker] = useState(null);
   const layoutRef = useRef(null);
   const dragRef = useRef(null);
   const decodeRef = useRef(0);
 
   const template = TEMPLATES.find((item) => item.id === look.templateId);
-  const canSave = Boolean(photo && logo);
+  const stickerId = stickerIdOf(content, look.templateId);
+  const failSticker = useCallback(() => message.error('몰리 그림을 불러오지 못했어요. 새로고침해 주세요.'), [message]);
+  const sticker = useSticker(stickerId, failSticker);
+  const canSave = Boolean(logo && (photo || template.photoOptional) && (stickerId === NO_STICKER || sticker));
 
   useEffect(() => {
     const image = new Image();
@@ -175,6 +256,7 @@ export default function PopupThumbnail() {
 
   const keepLayout = useCallback((layout) => {
     layoutRef.current = layout;
+    setDrawnSticker(layout.sticker?.size ?? null);
   }, []);
 
   const updateContent = (patch) => setContent((prev) => ({ ...prev, ...patch }));
@@ -200,18 +282,19 @@ export default function PopupThumbnail() {
   const handlePointerDown = (event) => {
     if (event.button !== 0 || !layoutRef.current) return;
     const start = toCanvasPoint(event);
-    const { bubble, slack } = layoutRef.current;
-    const onBubble = Boolean(bubble)
-      && start.x >= bubble.x && start.x <= bubble.x + bubble.width
-      && start.y >= bubble.y && start.y <= bubble.y + bubble.height;
-    if (!onBubble && !photo) return;
+    const { bubble, sticker: stickerBox, slack } = layoutRef.current;
+    let target = 'photo';
+    if (contains(bubble, start)) target = 'extraPos';
+    else if (contains(stickerBox, start)) target = 'stickerPos';
+    if (target === 'photo' && !photo) return;
+    const box = target === 'extraPos' ? bubble : stickerBox;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
       start,
-      onBubble,
+      target,
       slack,
-      from: onBubble ? { x: bubble.centerX, y: bubble.centerY } : look.photoView,
+      from: target === 'photo' ? look.photoView : { x: box.centerX, y: box.centerY },
     };
   };
 
@@ -221,14 +304,14 @@ export default function PopupThumbnail() {
     const point = toCanvasPoint(event);
     const dx = point.x - drag.start.x;
     const dy = point.y - drag.start.y;
-    if (drag.onBubble) {
-      const { width, height } = RATIOS[ratio];
-      const safeTop = (height - SAFE_HEIGHT) / 2;
-      const extraPos = {
+    if (drag.target !== 'photo') {
+      const { width } = RATIOS[ratio];
+      const { safeTop, frameHeight } = frameOf(RATIOS[ratio]);
+      const position = {
         x: clamp((drag.from.x + dx) / width, 0, 1),
-        y: clamp((drag.from.y + dy - safeTop) / SAFE_HEIGHT, 0, 1),
+        y: clamp((drag.from.y + dy - safeTop) / frameHeight, 0, 1),
       };
-      setLook((prev) => ({ ...prev, extraPos }));
+      setLook((prev) => ({ ...prev, [drag.target]: position }));
       return;
     }
     updateView({ x: panAxis(drag.from.x, dx, drag.slack.x), y: panAxis(drag.from.y, dy, drag.slack.y) });
@@ -239,13 +322,14 @@ export default function PopupThumbnail() {
   };
 
   const resetPosition = () => {
-    setLook((prev) => ({ ...prev, photoView: INITIAL_VIEW, extraPos: template.defaults.extraPos }));
+    setLook((prev) => ({ ...prev, ...INITIAL_PLACEMENT }));
   };
 
   const save = async (ratios) => {
     setSaving(true);
     try {
       await loadFonts(textOf(content));
+      const stickerImage = stickerId === NO_STICKER ? null : await loadSticker(stickerId);
       const slug = content.title.trim().split('\n')[0]
         .replace(/[^\p{L}\p{N}]+/gu, '-')
         .slice(0, 40)
@@ -253,7 +337,7 @@ export default function PopupThumbnail() {
       const canvases = ratios.map((key) => {
         const canvas = document.createElement('canvas');
         canvas.width = RATIOS[key].width;
-        render(canvas, look.templateId, makeInput(key, content, look, photo, logo));
+        render(canvas, look.templateId, makeInput(key, content, look, photo, logo, stickerImage));
         return [key, canvas];
       });
       for (const [key, canvas] of canvases) {
@@ -305,7 +389,7 @@ export default function PopupThumbnail() {
 
       <Workspace $narrow={isNarrow}>
         <Form layout="vertical">
-          <Form.Item label="사진">
+          <Form.Item label={template.photoOptional ? '사진 (선택)' : '사진'}>
             <Upload accept="image/*" showUploadList={false} beforeUpload={(file) => { handlePhoto(file); return false; }}>
               <Button icon={<PictureOutlined />}>{photo ? '사진 바꾸기' : '사진 선택'}</Button>
             </Upload>
@@ -342,11 +426,44 @@ export default function PopupThumbnail() {
               <Segmented options={ICON_OPTIONS} value={content.icon} onChange={(icon) => updateContent({ icon })} />
             </Form.Item>
           )}
+          <Form.Item label="몰리 스티커" extra="미리보기에서 몰리를 끌어 옮길 수 있습니다">
+            <StickerGrid>
+              {[{ id: NO_STICKER, name: '없음' }, ...STICKERS].map(({ id, name }) => (
+                <StickerItem
+                  key={id}
+                  type="button"
+                  title={name}
+                  aria-label={`몰리 스티커 ${name}`}
+                  aria-pressed={id === stickerId}
+                  $selected={id === stickerId}
+                  onClick={() => updateContent({ sticker: id })}
+                >
+                  {id === NO_STICKER ? name : <img src={`/lab/mollies/${id}.webp`} alt="" loading="lazy" />}
+                </StickerItem>
+              ))}
+            </StickerGrid>
+            {sticker && (
+              <Row>
+                <Typography.Text type="secondary">크기</Typography.Text>
+                <Slider
+                  min={STICKER_MIN}
+                  max={stickerCap(sticker)}
+                  value={Math.round(Math.min(look.stickerSize ?? drawnSticker ?? STICKER_MIN, stickerCap(sticker)))}
+                  onChange={(stickerSize) => setLook((prev) => ({ ...prev, stickerSize }))}
+                  tooltip={{ formatter: (value) => `${value}px` }}
+                  style={{ flex: 1, minWidth: 120 }}
+                />
+              </Row>
+            )}
+          </Form.Item>
+          <Form.Item label="만화 효과">
+            <Segmented options={EFFECT_OPTIONS} value={content.effect} onChange={(effect) => updateContent({ effect })} />
+          </Form.Item>
           {template.controls.includes('color') && (
             <Form.Item label="배경 색">
               <ColorPicker
                 value={look.color}
-                presets={COLOR_PRESETS}
+                presets={template.presets ?? COLOR_PRESETS}
                 disabledAlpha
                 showText
                 onChange={(color) => setLook((prev) => ({ ...prev, color: color.toHexString() }))}
@@ -366,7 +483,7 @@ export default function PopupThumbnail() {
             width={RATIOS[ratio].width}
             onLayout={keepLayout}
             aria-label={`${template.name} 미리보기`}
-            style={{ touchAction: photo || content.extra ? 'none' : 'auto', cursor: photo ? 'grab' : 'default' }}
+            style={{ touchAction: photo || content.extra || sticker ? 'none' : 'auto', cursor: photo || sticker ? 'grab' : 'default' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
@@ -391,7 +508,7 @@ export default function PopupThumbnail() {
               PNG 저장
             </Button>
             <Button disabled={!canSave || saving} onClick={() => save(Object.keys(RATIOS))}>
-              두 비율 모두 저장
+              모든 비율 저장
             </Button>
           </Row>
         </Preview>
