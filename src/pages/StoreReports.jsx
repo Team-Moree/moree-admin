@@ -7,6 +7,7 @@ import { EditOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import client from '../api/client';
 import GoogleAddressSearchModal from '../components/GoogleAddressSearchModal';
+import { LINK_TYPE_OPTIONS, toLinkFormValue } from '../utils/storeLink';
 import { ProcessStatusTag, ReportFilter, ReportTable, useReportList } from './reportList';
 import {
   FEEDBACK_TABS,
@@ -58,10 +59,6 @@ const TYPE_LABEL_MAP = {
   INACCESSIBLE_LOCATION: '접근 불가 위치',
   ETC: '기타',
 };
-
-// 서버 StoreLinkType.displayName 과 일치해야 앱 링크 type 이 매핑됨
-const LINK_TITLE_OPTIONS = ['홈페이지', '사전예약', '인스타그램', 'X', '커뮤니티', '오픈채팅']
-  .map((label) => ({ value: label, label }));
 
 const getRowKey = (record) => `${record.feedbackType}-${record.id}`;
 
@@ -178,10 +175,7 @@ const buildStoreFormValues = (store) => ({
     }))
     : [],
   links: Array.isArray(store?.links)
-    ? store.links.map((item) => ({
-      title: item.title || '',
-      link: item.link || '',
-    }))
+    ? store.links.map(toLinkFormValue)
     : [],
 });
 
@@ -612,10 +606,24 @@ export default function StoreReports() {
               <Space direction="vertical" style={{ width: '100%' }}>
                 {fields.map(({ key, name, ...restField }) => (
                   <Space key={key} wrap align="baseline">
-                    <Form.Item {...restField} name={[name, 'title']}>
-                      <Select placeholder="링크 종류" options={LINK_TITLE_OPTIONS} style={{ width: 180 }} />
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'type']}
+                      rules={[{ required: true, message: '링크 유형 선택' }]}
+                    >
+                      <Select placeholder="링크 유형" options={LINK_TYPE_OPTIONS} style={{ width: 130 }} />
                     </Form.Item>
-                    <Form.Item {...restField} name={[name, 'link']}>
+                    <Form.Item {...restField} name={[name, 'title']}>
+                      <Input placeholder="표시 이름 (선택)" maxLength={200} style={{ width: 180 }} />
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'link']}
+                      rules={[
+                        { required: true, message: 'URL 입력' },
+                        { type: 'url', message: '올바른 URL을 입력해주세요.' },
+                      ]}
+                    >
                       <Input placeholder="URL" style={{ width: 360 }} />
                     </Form.Item>
                     <Button danger type="link" onClick={() => remove(name)}>
@@ -623,7 +631,7 @@ export default function StoreReports() {
                     </Button>
                   </Space>
                 ))}
-                <Button onClick={() => add({ title: '', link: '' })}>
+                <Button onClick={() => add()}>
                   링크 추가
                 </Button>
               </Space>
