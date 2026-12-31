@@ -28,7 +28,7 @@ export const STICKERS = [
 
 const FONT_CSS = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
 const FONT_FAMILY = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
-const FONT_WEIGHTS = [500, 600, 800];
+const FONT_WEIGHTS = [400, 500, 600, 700, 800, 900];
 const FONT_TIMEOUT_MS = 4000;
 const PHOTO_PLACEHOLDER = '사진을 올려주세요';
 
@@ -223,15 +223,18 @@ function aboveBlock(input, block, side, size) {
   };
 }
 
-function wrap(ctx, text, maxWidth) {
+function wrap(ctx, text, maxWidth, keepSpaces) {
   const segmenter = new Intl.Segmenter('ko', { granularity: 'grapheme' });
   const widthOf = (value) => ctx.measureText(value).width;
   let broken = false;
   const lines = text.split('\n').flatMap((paragraph) => {
     const result = [];
     let line = '';
-    paragraph.split(/\s+/).filter(Boolean).forEach((word) => {
-      const next = line ? `${line} ${word}` : word;
+    let started = false;
+    const words = keepSpaces ? paragraph.split(' ') : paragraph.split(/\s+/).filter(Boolean);
+    words.forEach((word) => {
+      const next = line || (keepSpaces && started) ? `${line} ${word}` : word;
+      started = true;
       if (widthOf(next) <= maxWidth) {
         line = next;
         return;
@@ -258,18 +261,18 @@ function wrap(ctx, text, maxWidth) {
 }
 
 function fitText(ctx, text, spec) {
-  const value = text.trim();
-  if (!value) return null;
-  const { weight, tracking, size, minSize, maxLines, wrapSize = size, wrapLines = maxLines, maxWidth, lineHeight, maxHeight } = spec;
+  const { weight, tracking, size, minSize, maxLines, wrapSize = size, wrapLines = maxLines, maxWidth, lineHeight, maxHeight, nudge = 0, keepSpaces } = spec;
+  if (!text.trim()) return null;
+  const value = keepSpaces ? text.replace(/^\s*\n|\s+$/g, '') : text.trim();
   const paragraphs = value.split('\n').length;
 
   const attempt = (fontSize, limit, allowBreak) => {
     setFont(ctx, weight, fontSize, tracking);
-    const { lines, broken } = wrap(ctx, value, maxWidth);
+    const { lines, broken } = wrap(ctx, value, maxWidth, keepSpaces);
     const pitch = fontSize * lineHeight;
     if ((broken && !allowBreak) || lines.length > Math.max(limit, paragraphs) || lines.length * pitch > maxHeight) return null;
     const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
-    return { weight, tracking, size: fontSize, lines, pitch, width };
+    return { weight, tracking, size: fontSize, lines, pitch, width, nudge };
   };
 
   for (let fontSize = size; fontSize >= minSize; fontSize -= 2) {
@@ -287,7 +290,7 @@ function drawLines(ctx, fitted, x, firstCenter, color) {
   setFont(ctx, fitted.weight, fitted.size, fitted.tracking);
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
-  fitted.lines.forEach((line, index) => ctx.fillText(line, x, firstCenter + index * fitted.pitch));
+  fitted.lines.forEach((line, index) => ctx.fillText(line, x, firstCenter + fitted.size * fitted.nudge + index * fitted.pitch));
 }
 
 function drawPhoto(ctx, { photo, photoView }, area, fit, radius = 0) {
@@ -399,18 +402,20 @@ const BUBBLES = {
   pill: {
     text: { weight: 500, tracking: -0.02, size: 25, minSize: 21, maxLines: 5, maxWidth: 460, lineHeight: 1.3, maxHeight: 420 },
     color: '#ffffff',
-    measure: (textWidth, textHeight) => {
+    measure: (textWidth, textHeight, tail) => {
       const width = textWidth + 56;
       const height = textHeight + 24;
-      return { width, height, left: width / 2, right: width / 2, top: height / 2, bottom: height / 2 + 13 };
+      return { width, height, left: width / 2, right: width / 2, top: height / 2, bottom: height / 2 + (tail ? 13 : 0) };
     },
-    paint(ctx, { width, height }) {
+    paint(ctx, { width, height }, { tail }) {
       ctx.fillStyle = '#000000';
       ctx.beginPath();
       ctx.roundRect(-width / 2, -height / 2, width, height, 14);
-      ctx.moveTo(-13, height / 2);
-      ctx.lineTo(13, height / 2);
-      ctx.lineTo(0, height / 2 + 13);
+      if (tail) {
+        ctx.moveTo(-13, height / 2);
+        ctx.lineTo(13, height / 2);
+        ctx.lineTo(0, height / 2 + 13);
+      }
       ctx.fill();
     },
   },
@@ -481,6 +486,28 @@ const BUBBLES = {
       ctx.stroke();
     },
   },
+  chip: {
+    text: { nudge: 0.035, weight: 400, tracking: -0.4 / 24, size: 24, minSize: 20, maxLines: 5, maxWidth: 460, lineHeight: 32 / 24, maxHeight: 420 },
+    color: '#ffffff',
+    measure: (textWidth, textHeight, tail) => {
+      const width = textWidth + 40;
+      const height = textHeight + 27;
+      return { width, height, left: width / 2, right: width / 2, top: height / 2, bottom: height / 2 + (tail ? 15 : 0) };
+    },
+    paint(ctx, { width, height }, { tail }) {
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.roundRect(-width / 2, -height / 2, width, height, 12);
+      if (tail) {
+        ctx.moveTo(-22, height / 2 - 7);
+        ctx.lineTo(22, height / 2 - 7);
+        ctx.lineTo(3, height / 2 + 13.5);
+        ctx.quadraticCurveTo(0, height / 2 + 16.5, -3, height / 2 + 13.5);
+        ctx.closePath();
+      }
+      ctx.fill();
+    },
+  },
   speech: {
     text: { weight: 500, size: 50, minSize: 36, maxLines: 4, maxWidth: 480, lineHeight: 1.28, maxHeight: 400 },
     color: '#333333',
@@ -520,21 +547,21 @@ const BUBBLES = {
   },
 };
 
-function drawBubble(ctx, input, kind, { spot, tailToward } = {}) {
+function drawBubble(ctx, input, kind, chip, { spot, tailToward } = {}) {
   const { text, color, tilt = 0, measure, paint } = BUBBLES[kind];
-  const fitted = fitText(ctx, input.extra, text);
+  const fitted = fitText(ctx, chip.text, text);
   if (!fitted) return null;
   const textHeight = fitted.lines.length * fitted.pitch;
-  const shape = measure(fitted.width, textHeight);
-  const wanted = input.extraPos
-    ? { x: input.extraPos.x * input.width, y: input.safeTop + input.extraPos.y * input.frameHeight }
+  const shape = measure(fitted.width, textHeight, chip.tail);
+  const wanted = chip.pos
+    ? { x: chip.pos.x * input.width, y: input.safeTop + chip.pos.y * input.frameHeight }
     : spot;
   const centerX = clamp(wanted.x, shape.left + 12, input.width - shape.right - 12);
   const centerY = clamp(wanted.y, input.safeTop + shape.top + 12, input.safeTop + input.frameHeight - shape.bottom - 12);
   ctx.save();
   ctx.translate(centerX, centerY);
   ctx.rotate(tilt);
-  paint(ctx, shape, { tailLeft: tailToward !== undefined && tailToward < centerX });
+  paint(ctx, shape, { tail: chip.tail, tailLeft: tailToward !== undefined && tailToward < centerX });
   ctx.textAlign = 'center';
   drawLines(ctx, fitted, 0, -textHeight / 2 + fitted.pitch / 2, color);
   ctx.restore();
@@ -548,16 +575,86 @@ function drawBubble(ctx, input, kind, { spot, tailToward } = {}) {
   };
 }
 
+const SPOT_OFFSETS = [[0, 0], [1, -40], [0, -190]];
+
+function drawBubbles(ctx, input, kind, { spot, tailToward } = {}) {
+  return input.chips.map((chip, index) => {
+    const [mirror, lift] = SPOT_OFFSETS[index];
+    return drawBubble(ctx, input, kind, chip, {
+      tailToward,
+      spot: spot && { x: mirror ? input.width - spot.x : spot.x, y: spot.y + lift },
+    });
+  });
+}
+
+const chipSpot = (base, index) => base && [
+  base,
+  { x: 1 - base.x, y: clamp(base.y - 0.03, 0, 1) },
+  { x: base.x, y: clamp(base.y - 0.17, 0, 1) },
+][index];
+
+const LOGO_BOX = { left: 888, top: 96, width: 120, height: 30 };
+const FIGMA_NUDGE = 0.035;
+const COVER_MARGIN = 72;
+const COVER_TITLE = { nudge: FIGMA_NUDGE, keepSpaces: true, weight: 800, size: 100, minSize: 60, maxLines: 3, maxWidth: 936, lineHeight: 1.2, maxHeight: 480 };
+const COVER_SUBTITLE = { nudge: FIGMA_NUDGE, weight: 500, tracking: -0.6 / 42, size: 42, minSize: 32, maxLines: 1, wrapSize: 32, wrapLines: 3, maxWidth: 936, lineHeight: 59 / 42, maxHeight: 200 };
+const COVER_ICONS = {
+  book: { x: 6, y: 18, width: 89, height: 64, colors: ['#5bbd6a', '#9fdb96'] },
+  flag: { x: 6, y: 11, width: 89, height: 78, colors: ['#71e783'] },
+};
+
+function drawCoverIcon(ctx, name, top) {
+  const shapes = ICONS[name];
+  const box = COVER_ICONS[name];
+  const points = shapes.flatMap((shape) => shape.points);
+  const scaleX = box.width / Math.max(...points.map(([x]) => x));
+  const scaleY = box.height / Math.max(...points.map(([, y]) => y));
+  shapes.forEach(({ points: path }, index) => {
+    ctx.beginPath();
+    path.forEach(([x, y]) => ctx.lineTo(COVER_MARGIN + box.x + x * scaleX, top + box.y + y * scaleY));
+    ctx.closePath();
+    ctx.fillStyle = box.colors[index];
+    ctx.fill();
+  });
+}
+
+function layoutCoverBlock(ctx, input) {
+  const title = fitText(ctx, input.title, COVER_TITLE);
+  const subtitle = fitText(ctx, input.subtitle, COVER_SUBTITLE);
+  const bottom = input.safeTop + input.frameHeight - 140;
+  const titleTop = title ? bottom - title.lines.length * title.pitch : bottom;
+  const subtitleBottom = title ? titleTop - 12 : bottom;
+  const subtitleTop = subtitle ? subtitleBottom - subtitle.lines.length * subtitle.pitch : titleTop;
+  const icon = (title || subtitle) && ICONS[input.icon] ? input.icon : null;
+  const iconTop = subtitleTop - 24 - 100;
+  return {
+    top: icon ? iconTop : subtitleTop,
+    paint(color) {
+      ctx.textAlign = 'left';
+      if (title) drawLines(ctx, title, COVER_MARGIN, titleTop + title.pitch / 2, color);
+      if (subtitle) drawLines(ctx, subtitle, COVER_MARGIN, subtitleTop + subtitle.pitch / 2, color);
+      if (icon) drawCoverIcon(ctx, icon, iconTop);
+    },
+  };
+}
+
 function drawBottomDark(ctx, input) {
-  const block = layoutBottomBlock(ctx, input);
+  const block = layoutCoverBlock(ctx, input);
+  const light = input.tone === 'black';
+  const ink = light ? '#000000' : '#ffffff';
+  const frameBottom = input.safeTop + input.frameHeight;
   const slack = drawPhoto(ctx, input, fullCanvas(input), 'cover');
-  drawEffect(ctx, input, { clear: [cornerLogoArea(input)] });
-  const from = Math.min(input.height * 0.55, block.top - 40);
-  drawFade(ctx, input, from, input.height, '#000000', [[0, 0], [0.45, 0.62], [1, 0.88]]);
+  drawEffect(ctx, input, { ink: light ? '#111111' : '#ffffff', clear: [cornerLogoArea(input)] });
+  if (light) {
+    drawFade(ctx, input, Math.min(frameBottom - 682, block.top - 40), frameBottom, '#ffffff', [[0, 0], [1, 1]]);
+  } else {
+    drawFade(ctx, input, Math.min(frameBottom - 749, block.top - 40), frameBottom, '#000000', [[0, 0], [1, 0.52]]);
+    drawFade(ctx, input, 0, input.safeTop + 241, '#000000', [[0, 0.2], [1, 0]]);
+  }
   const sticker = drawSticker(ctx, input, aboveBlock(input, block, 'left', 340));
-  block.paint('#ffffff');
-  drawCornerLogo(ctx, input, '#ffffff');
-  return { slack, sticker, bubble: drawBubble(ctx, input, 'pill') };
+  block.paint(ink);
+  drawLogo(ctx, input.logo, ink, LOGO_BOX.left + LOGO_BOX.width / 2, input.safeTop + LOGO_BOX.top + LOGO_BOX.height / 2, LOGO_BOX.width);
+  return { slack, sticker, bubbles: drawBubbles(ctx, input, 'chip') };
 }
 
 function drawBottomColor(ctx, input) {
@@ -571,7 +668,7 @@ function drawBottomColor(ctx, input) {
   block.paint('#ffffff');
   drawCornerLogo(ctx, input, input.color);
   if (input.safeTop > 0) drawBottomLogo(ctx, input);
-  return { slack, sticker, bubble: drawBubble(ctx, input, 'cloud') };
+  return { slack, sticker, bubbles: drawBubbles(ctx, input, 'cloud') };
 }
 
 function drawTopCenter(ctx, input) {
@@ -593,7 +690,7 @@ function drawTopCenter(ctx, input) {
   if (subtitle) drawLines(ctx, subtitle, input.width / 2, subtitleFirst, '#ffffff');
   if (title) drawLines(ctx, title, input.width / 2, titleFirst, '#ffffff');
   drawBottomLogo(ctx, input);
-  return { slack, sticker, bubble: drawBubble(ctx, input, 'pill') };
+  return { slack, sticker, bubbles: drawBubbles(ctx, input, 'pill') };
 }
 
 const LABEL_PADDING = 8;
@@ -660,7 +757,7 @@ function drawMeme(ctx, input) {
     drawLines(ctx, subtitle, centerX, subtitleFirst, '#111111');
   }
   drawLogo(ctx, input.logo, '#A5DCAE', centerX, logoY, 190);
-  return { slack, sticker, bubble: drawBubble(ctx, input, 'speech') };
+  return { slack, sticker, bubbles: drawBubbles(ctx, input, 'speech') };
 }
 
 function drawGridPaper(ctx, { width, height }) {
@@ -687,7 +784,7 @@ function drawGrid(ctx, input) {
   const sticker = drawSticker(ctx, input, aboveBlock(input, block, 'right', 320));
   block.paint('#000000');
   drawCornerLogo(ctx, input, '#000000');
-  return { slack, sticker, bubble: drawBubble(ctx, input, 'pill') };
+  return { slack, sticker, bubbles: drawBubbles(ctx, input, 'pill') };
 }
 
 const GUIDE_INK = '#073521';
@@ -745,7 +842,7 @@ function drawGuide(ctx, input) {
     ],
   });
 
-  const bubbleFit = fitText(ctx, input.extra, BUBBLES.hand.text);
+  const bubbleFit = fitText(ctx, input.chips[0]?.text ?? '', BUBBLES.hand.text);
   const bubbleRoom = bubbleFit ? bubbleFit.lines.length * bubbleFit.pitch + 92 : 0;
   const spot = input.photo
     ? { right: input.width - 40, bottom: floor + 30, size: roomFor(380, floor - textBottom - 120) }
@@ -757,20 +854,369 @@ function drawGuide(ctx, input) {
   if (title) drawLines(ctx, title, centerX, titleFirst, ink);
   if (subtitle) drawLines(ctx, subtitle, centerX, subtitleFirst, ink);
   drawLogo(ctx, input.logo, ink, centerX, logoY, 210);
-  const bubble = drawBubble(ctx, input, 'hand', {
+  const bubbles = drawBubbles(ctx, input, 'hand', {
     spot: { x: 280, y: input.photo ? floor - bubbleRoom / 2 - 30 : Math.max(textBottom + 40 + bubbleRoom / 2, mollyTop + 20) },
     tailToward: sticker?.centerX,
   });
-  return { slack, sticker, bubble };
+  return { slack, sticker, bubbles };
 }
+
+const WORDMARK = [
+  [0.0, 1.2, false, 'M66.3 1.9L52.6 45.3L38.2 5.8L0 8.2L5.1 100.1L33.7 98.1L30.3 51.2L42.8 80.5L60.4 79.3L72.4 40.7L75.6 96.7L104.7 94.9L98.8 0L66.3 1.9Z'],
+  [110.1, 0.2, true, 'M45.6 0C17.6 -0.1 0.1 18.6 0 45.3C-0 56 3 65.4 8.3 72.8L8.3 72.8C20.6 91.5 43.2 100.1 45.3 100.8L45.4 100.8L45.4 100.8C47.5 100.1 70.2 91.7 82.6 73.1L82.6 73.1C87.9 65.7 90.9 56.3 90.9 45.6C91 18.1 72.5 0.1 45.6 0ZM45.4 62.9C36.3 62.9 29.8 56.2 29.8 46.9C29.9 37.5 35.9 30.9 45.5 30.9C54.7 31 61.1 37.3 61.1 47C61 56.4 54.6 62.9 45.4 62.9Z'],
+  [297.5, 2.7, false, 'M67.7 29L67 0L0 5.6L2.6 95.6L65.4 97.1L65.4 70.8L29.3 73L29.5 61.7L56 61.7L56 39.3L29.8 39.3L30 28.8L67.7 29Z'],
+  [371.7, 4.7, false, 'M67.6 2.8L4.8 0L0 92.4L60.8 96.6L62.7 71.4L26.9 71.2L26.9 59.6L54.3 59.6L54.3 40.5L26.7 40.5L26.6 29.1L66.3 31.4L67.6 2.8Z'],
+  [206.7, 0.0, false, 'M71.3 58.2C87.6 46.2 84 21.7 72.6 11.1C61.7 0.9 45.6 0.2 33 0.2L33 0.2L26.6 0.2C26.6 0.2 26.6 0.2 26.6 0.2L5.4 0L0 98L30.6 98L31.2 75.9L63.3 110L83.1 87.8L56.4 64.8C61.4 63.7 66.5 61.7 71.3 58.2L71.3 58.2ZM49.4 41.8C43.7 48.2 31.4 45.4 31.4 45.4L31.4 27.1C31.4 27.1 37.5 25.9 43.7 27.3C51.1 28.9 54.2 36.6 49.4 41.8Z'],
+];
+
+const BRAND_GREEN = '#01864c';
+const REELS_PILL = { weight: 800, tracking: -0.02, size: 64, minSize: 40, maxLines: 1, wrapSize: 40, wrapLines: 2, maxWidth: 800, lineHeight: 89 / 64, maxHeight: 200 };
+const REELS_TITLE = { weight: 900, tracking: -0.01, size: 130, minSize: 84, maxLines: 2, wrapSize: 100, wrapLines: 5, maxWidth: 940, lineHeight: 1.2, maxHeight: 720 };
+
+function drawOutlined(ctx, fitted, centerX, firstCenter, color) {
+  const outline = (fitted.size * 30) / 130;
+  setFont(ctx, fitted.weight, fitted.size, fitted.tracking);
+  const widths = fitted.lines.map((line) => ctx.measureText(line).width);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = outline * 2;
+  ctx.lineJoin = 'round';
+  fitted.lines.forEach((line, index) => ctx.strokeText(line, centerX, firstCenter + index * fitted.pitch));
+  ctx.fillStyle = '#ffffff';
+  widths.slice(1).forEach((width, index) => {
+    const joined = Math.min(width, widths[index]);
+    if (joined) ctx.fillRect(centerX - joined / 2, firstCenter + index * fitted.pitch, joined, fitted.pitch);
+  });
+  drawLines(ctx, fitted, centerX, firstCenter, color);
+}
+
+function drawReview(ctx, input) {
+  const centerX = input.width / 2;
+  const slack = drawPhoto(ctx, input, fullCanvas(input), 'cover');
+  drawEffect(ctx, input);
+  const sticker = drawSticker(ctx, input, { right: input.width - 30, bottom: input.safeTop + input.frameHeight - 30, size: 340 });
+  const label = fitText(ctx, input.subtitle, REELS_PILL);
+  const title = fitText(ctx, input.title, REELS_TITLE);
+  const pillHeight = label ? label.lines.length * label.pitch + 35 : 0;
+  const titleHeight = title ? title.lines.length * title.pitch : 0;
+  const gap = label && title ? 55 : 0;
+  const top = Math.max(input.safeTop + input.frameHeight * 0.478 - (pillHeight + gap + titleHeight) / 2, input.safeTop + 30);
+  if (label) {
+    ctx.fillStyle = BRAND_GREEN;
+    ctx.beginPath();
+    ctx.roundRect(centerX - 432, top, 864, pillHeight, 187);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    drawLines(ctx, label, centerX, top + 17.5 + label.pitch / 2, '#ffffff');
+  }
+  if (title) {
+    drawOutlined(ctx, title, centerX, top + pillHeight + gap + title.pitch / 2, input.tone === 'green' ? BRAND_GREEN : '#000000');
+  }
+  return { slack, sticker, bubbles: [] };
+}
+
+const WINDOW_TITLE = { weight: 900, tracking: -0.01, size: 75, minSize: 48, maxLines: 2, wrapSize: 56, wrapLines: 4, maxWidth: 760, lineHeight: 1.2, maxHeight: 300 };
+const WINDOW_NAME = { weight: 700, size: 27, minSize: 20, maxLines: 1, maxWidth: 520, lineHeight: 32 / 27, maxHeight: 40 };
+const WINDOW_BADGE = { weight: 900, size: 65, minSize: 36, maxLines: 1, maxWidth: 640, lineHeight: 1.2, maxHeight: 90 };
+const LIGHTS = ['#ff5e57', '#ffbb2e', '#38c149'];
+
+function drawWindow(ctx, input) {
+  const centerX = input.width / 2;
+  const slack = drawPhoto(ctx, input, fullCanvas(input), 'cover');
+  const title = fitText(ctx, input.title, WINDOW_TITLE);
+  const name = fitText(ctx, input.fileName, WINDOW_NAME);
+  const badge = fitText(ctx, input.badge, WINDOW_BADGE);
+  const left = 125;
+  const width = 829;
+  const top = Math.max(72, input.safeTop - 120);
+  const content = Math.max(254, title ? title.lines.length * title.pitch + 74 : 0);
+  const bottom = top + 50 + content;
+  drawEffect(ctx, input, { clear: [{ x: centerX, y: (top + bottom) / 2, rx: 560, ry: (bottom - top) / 2 + 90 }] });
+  const sticker = drawSticker(ctx, input, { left: 30, bottom: input.safeTop + input.frameHeight - 30, size: 340 });
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, bottom - top, [21, 21, 30, 30]);
+  ctx.fill();
+  ctx.fillStyle = '#eaeaea';
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, 50, [21, 21, 0, 0]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+  ctx.lineWidth = 1;
+  LIGHTS.forEach((color, index) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(left + 29.5 + index * 41, top + 29.5, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.textAlign = 'center';
+  if (name) drawLines(ctx, name, centerX, top + 28, '#3d3d3d');
+  if (title) {
+    drawLines(ctx, title, centerX, top + 50 + content / 2 - ((title.lines.length - 1) * title.pitch) / 2, '#000000');
+  }
+  if (badge) {
+    const right = 988;
+    const badgeWidth = Math.max(badge.width + 82, 160);
+    const y = bottom - 23;
+    ctx.fillStyle = '#0c85fc';
+    ctx.beginPath();
+    ctx.roundRect(right - badgeWidth, y, badgeWidth, 111, 100);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(right - 26, y + 52);
+    ctx.quadraticCurveTo(right - 4, y + 96, right + 46, y + 111);
+    ctx.quadraticCurveTo(right - 4, y + 116, right - 62, y + 104);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    drawLines(ctx, badge, right - badgeWidth / 2, y + 56, '#ffffff');
+  }
+  return { slack, sticker, bubbles: [] };
+}
+
+function blurRegion(ctx, { x, y, width, height }) {
+  const scale = ctx.getTransform().a;
+  const make = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+  const resize = (source, w, h) => {
+    const target = make(w, h);
+    const context = target.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(source, 0, 0, target.width, target.height);
+    return target;
+  };
+  const margin = 40;
+  const region = make((width + margin * 2) * scale, (height + margin * 2) * scale);
+  region.getContext('2d').drawImage(
+    ctx.canvas,
+    (x - margin) * scale, (y - margin) * scale, (width + margin * 2) * scale, (height + margin * 2) * scale,
+    0, 0, region.width, region.height,
+  );
+  const sizes = [2, 4, 8, 16].map((factor) => [region.width / factor, region.height / factor]);
+  const small = sizes.reduce((source, [w, h]) => resize(source, w, h), region);
+  const restored = sizes.slice(0, -1).reverse().reduce((source, [w, h]) => resize(source, w, h), small);
+  ctx.drawImage(restored, x - margin, y - margin, width + margin * 2, height + margin * 2);
+}
+
+function drawCalendar(ctx, x, y) {
+  ctx.beginPath();
+  ctx.roundRect(x + 7, y + 9, 28, 26, 5);
+  ctx.moveTo(x + 7, y + 18);
+  ctx.lineTo(x + 35, y + 18);
+  ctx.moveTo(x + 15, y + 5);
+  ctx.lineTo(x + 15, y + 12);
+  ctx.moveTo(x + 27, y + 5);
+  ctx.lineTo(x + 27, y + 12);
+  ctx.stroke();
+}
+
+function drawPin(ctx, x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x + 21, y + 38);
+  ctx.bezierCurveTo(x + 12, y + 31, x + 7, y + 25, x + 7, y + 20);
+  ctx.bezierCurveTo(x + 7, y + 1, x + 35, y + 1, x + 35, y + 20);
+  ctx.bezierCurveTo(x + 35, y + 25, x + 30, y + 31, x + 21, y + 38);
+  ctx.closePath();
+  ctx.moveTo(x + 26, y + 19);
+  ctx.arc(x + 21, y + 19, 5, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+const EVENT_LABEL = { nudge: FIGMA_NUDGE, weight: 500, tracking: -0.6 / 28, size: 28, minSize: 22, maxLines: 1, maxWidth: 390, lineHeight: 34 / 28, maxHeight: 40 };
+const EVENT_NAME = { nudge: FIGMA_NUDGE, weight: 700, tracking: -0.6 / 56, size: 56, minSize: 40, maxLines: 2, maxWidth: 840, lineHeight: 67 / 56, maxHeight: 210 };
+const EVENT_ROW = { nudge: FIGMA_NUDGE, weight: 400, tracking: -0.6 / 32, size: 32, minSize: 26, maxLines: 3, maxWidth: 782, lineHeight: 45 / 32, maxHeight: 200 };
+
+function drawEventCard(ctx, input) {
+  const slack = drawPhoto(ctx, input, fullCanvas(input), 'cover');
+  const region = fitText(ctx, input.eventRegion, EVENT_LABEL);
+  const kind = fitText(ctx, input.eventKind, EVENT_LABEL);
+  const name = fitText(ctx, input.eventName, EVENT_NAME);
+  const rows = [
+    { fitted: fitText(ctx, input.period, EVENT_ROW), icon: drawCalendar },
+    { fitted: fitText(ctx, input.place, EVENT_ROW), icon: drawPin },
+  ].filter((row) => row.fitted);
+  const heads = [
+    (region || kind) && 34,
+    name && name.lines.length * name.pitch,
+  ].filter(Boolean);
+  const headHeight = heads.reduce((sum, value) => sum + value, 0) + (heads.length > 1 ? 10 : 0);
+  const rowsHeight = rows.reduce((sum, row) => sum + row.fitted.lines.length * row.fitted.pitch, 0) + Math.max(rows.length - 1, 0) * 7;
+  if (!headHeight && !rowsHeight) return { slack, sticker: null, bubbles: [] };
+  const height = 84 + headHeight + rowsHeight + (headHeight && rowsHeight ? 20 : 0);
+  const card = { x: 72, y: input.safeTop + input.frameHeight - 80 - height, width: 936, height };
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(card.x, card.y, card.width, card.height, 46);
+  ctx.clip();
+  blurRegion(ctx, card);
+  ctx.fillStyle = 'rgba(83, 83, 83, 0.5)';
+  ctx.fillRect(card.x, card.y, card.width, card.height);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(card.x + 1.5, card.y + 1.5, card.width - 3, card.height - 3, 44.5);
+  ctx.stroke();
+
+  let y = card.y + 42;
+  ctx.textAlign = 'left';
+  if (region || kind) {
+    let x = 120;
+    if (region) {
+      drawLines(ctx, region, x, y + 17, '#ffffff');
+      x += region.width + 16;
+    }
+    if (region && kind) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.fillRect(x - 1, y + 7, 2, 20);
+      x += 16;
+    }
+    if (kind) drawLines(ctx, kind, x, y + 17, '#ffffff');
+    y += 34 + (name ? 10 : 0);
+  }
+  if (name) {
+    drawLines(ctx, name, 120, y + name.pitch / 2, '#ffffff');
+    y += name.lines.length * name.pitch;
+  }
+  if (headHeight && rowsHeight) y += 20;
+  rows.forEach(({ fitted, icon }) => {
+    const rowHeight = fitted.lines.length * fitted.pitch;
+    drawLines(ctx, fitted, 178, y + fitted.pitch / 2, '#ffffff');
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 2.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    icon(ctx, 120, y + (rowHeight - 42) / 2);
+    y += rowHeight + 7;
+  });
+  return { slack, sticker: null, bubbles: [] };
+}
+
+const GOODS_NAME = { nudge: FIGMA_NUDGE, weight: 700, tracking: -0.6 / 32, size: 32, minSize: 24, maxLines: 2, maxWidth: 820, lineHeight: 38 / 32, maxHeight: 90 };
+const GOODS_DETAIL = { nudge: FIGMA_NUDGE, weight: 700, tracking: -0.6 / 27, size: 27, minSize: 22, maxLines: 4, maxWidth: 820, lineHeight: 38 / 27, maxHeight: 200 };
+const GOODS_SOURCE = { nudge: FIGMA_NUDGE, weight: 400, tracking: -0.6 / 20, size: 20, minSize: 16, maxLines: 1, maxWidth: 800, lineHeight: 1.2, maxHeight: 30 };
+
+function drawGoods(ctx, input) {
+  const centerX = input.width / 2;
+  const frameBottom = input.safeTop + input.frameHeight;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, input.width, input.height);
+  const slack = input.photo ? drawPhoto(ctx, input, fullCanvas(input), 'contain') : drawPhoto(ctx, input, fullCanvas(input), 'cover');
+  const name = fitText(ctx, input.goodsName, GOODS_NAME);
+  const detail = fitText(ctx, input.goodsDetail, GOODS_DETAIL);
+  const source = fitText(ctx, input.goodsSource, GOODS_SOURCE);
+  const nameHeight = name ? name.lines.length * name.pitch : 0;
+  const detailHeight = detail ? detail.lines.length * detail.pitch : 0;
+  if (name || detail) {
+    const width = Math.max(572, (name?.width ?? 0) + 120, (detail?.width ?? 0) + 120);
+    const height = 60 + nameHeight + detailHeight + (name && detail ? 14 : 0);
+    const top = frameBottom - 120 - height;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(centerX - width / 2, top, width, height);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(centerX - width / 2 + 1.5, top + 1.5, width - 3, height - 3);
+    ctx.textAlign = 'center';
+    if (name) drawLines(ctx, name, centerX, top + 30 + name.pitch / 2, '#000000');
+    if (detail) drawLines(ctx, detail, centerX, top + 30 + nameHeight + (name ? 14 : 0) + detail.pitch / 2, '#000000');
+  }
+  ctx.textAlign = 'left';
+  if (source) drawLines(ctx, source, 28, frameBottom - 40, '#808080');
+  drawLogo(ctx, input.logo, BRAND_GREEN, 982, frameBottom - 44, 120);
+  return { slack, sticker: null, bubbles: [] };
+}
+
+const FOLLOW_QUESTION = { nudge: FIGMA_NUDGE, weight: 600, tracking: -0.6 / 40, size: 40, minSize: 30, maxLines: 2, maxWidth: 936, lineHeight: 54 / 40, maxHeight: 110 };
+const FOLLOW_SLOGAN = { nudge: FIGMA_NUDGE, weight: 700, tracking: -0.6 / 50, size: 50, minSize: 36, maxLines: 2, maxWidth: 936, lineHeight: 68 / 50, maxHeight: 140 };
+const FOLLOW_NOTE = { nudge: FIGMA_NUDGE, weight: 400, tracking: -0.6 / 40, size: 40, minSize: 30, maxLines: 1, maxWidth: 936, lineHeight: 54 / 40, maxHeight: 60 };
+const FOLLOW_BUTTON = { nudge: FIGMA_NUDGE, weight: 700, tracking: -0.6 / 48, size: 48, minSize: 32, maxLines: 1, maxWidth: 560, lineHeight: 65 / 48, maxHeight: 70 };
+
+function drawFollow(ctx, input) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, input.width, input.height);
+  const slack = input.photo ? drawPhoto(ctx, input, fullCanvas(input), 'cover') : { x: 0, y: 0 };
+  ctx.fillStyle = 'rgba(36, 37, 39, 0.7)';
+  ctx.fillRect(0, 0, input.width, input.height);
+  const scale = input.frameHeight / SAFE_HEIGHT;
+  ctx.save();
+  ctx.translate((input.width / 2) * (1 - scale), input.safeTop);
+  ctx.scale(scale, scale);
+  ctx.textAlign = 'center';
+  const question = fitText(ctx, input.followQuestion, FOLLOW_QUESTION);
+  if (question) drawLines(ctx, question, 540, 179 - (question.lines.length - 1) * question.pitch, '#ffffff');
+  WORDMARK.forEach(([x, y, accent, path]) => {
+    ctx.save();
+    ctx.translate(320 + x, 238 + y);
+    ctx.fillStyle = accent ? '#5bbd6a' : '#ffffff';
+    ctx.fill(new Path2D(path));
+    ctx.restore();
+  });
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(540, 552, 132, 0, Math.PI * 2);
+  ctx.fillStyle = BRAND_GREEN;
+  ctx.fill();
+  ctx.clip();
+  if (input.sticker) {
+    const width = 206;
+    ctx.drawImage(input.sticker, 540 - width / 2, 462, width, (width * input.sticker.height) / input.sticker.width);
+  }
+  ctx.restore();
+  const button = fitText(ctx, input.followButton, FOLLOW_BUTTON);
+  if (button) {
+    const width = Math.max(224, button.width + 100);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(540 - width / 2, 744, width, 81, 16);
+    ctx.fill();
+    drawLines(ctx, button, 540, 785, BRAND_GREEN);
+    ctx.save();
+    ctx.translate(574 + width / 2, 838);
+    ctx.rotate(-0.762);
+    setFont(ctx, 700, 128);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
+    ctx.shadowBlur = 10 * ctx.getTransform().a;
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👆', 0, 0);
+    ctx.restore();
+  }
+  const slogan = fitText(ctx, input.followSlogan, FOLLOW_SLOGAN);
+  if (slogan) drawLines(ctx, slogan, 540, 1013, '#ffffff');
+  const note = fitText(ctx, input.followNote, FOLLOW_NOTE);
+  if (note) drawLines(ctx, note, 540, slogan ? 1013 + (slogan.lines.length - 1) * slogan.pitch + 89 : 1013, '#ffffff');
+  ctx.restore();
+  return { slack, sticker: null, bubbles: [] };
+}
+
+export const FIELDS = {
+  title: { label: '제목', rows: 2, maxLength: 100, placeholder: '팝업 가고 싶다. 글자만\n봐도 그런 생각이 들어.', help: '줄바꿈은 그대로 반영됩니다' },
+  subtitle: { label: '부제목', maxLength: 60, placeholder: '12월 <푸른상자> 팝업 스토어' },
+  fileName: { label: '창 파일 이름', maxLength: 30, value: '팝업후기.jpg' },
+  badge: { label: '파란 말풍선', maxLength: 20, value: '팝업 후기' },
+  eventRegion: { label: '지역', maxLength: 20, placeholder: '홍대' },
+  eventKind: { label: '행사 종류', maxLength: 20, placeholder: '팝업 스토어' },
+  eventName: { label: '행사 이름', maxLength: 60, placeholder: '푸른상자 팝업 스토어' },
+  period: { label: '기간', rows: 1, maxLength: 120, placeholder: '2027.02.06 ~ 2027.03.29' },
+  place: { label: '장소', rows: 1, maxLength: 100, placeholder: '서울 마포구, 푸른빌딩 3층' },
+  goodsName: { label: '굿즈 이름', maxLength: 40, placeholder: 'A상 푸른상자 피규어' },
+  goodsDetail: { label: '설명', rows: 2, maxLength: 100, placeholder: '전 1종\n사이즈: 약 16cm' },
+  goodsSource: { label: '출처', maxLength: 40, placeholder: '@official' },
+  followQuestion: { label: '윗줄 질문', maxLength: 50, value: '내 취향의 덕질 스팟을 찾고 있다면?' },
+  followButton: { label: '버튼', maxLength: 12, value: '팔로우' },
+  followSlogan: { label: '아래 문구', rows: 2, maxLength: 80, value: '당당한 오타쿠가 되!\n작고 소중한 덕질 이벤트 큐레이션🌳' },
+  followNote: { label: '마지막 줄', maxLength: 50, value: '‘moree’ 팝업 지도 앱 출시!' },
+};
 
 export const TEMPLATES = [
   {
     id: 'bottom-dark',
     name: '하단 제목',
-    description: '사진 위에 아래쪽이 어두워지고 왼쪽 하단에 제목',
-    defaults: { color: '#000000', extraPos: { x: 0.76, y: 0.48 }, shortExtraPos: { x: 0.78, y: 0.29 } },
+    description: '사진 아래 왼쪽에 큰 제목, 흰 글자 또는 검은 글자',
+    defaults: { color: '#000000', tone: 'white', extraPos: { x: 0.8, y: 0.49 }, shortExtraPos: { x: 0.78, y: 0.27 } },
+    tones: { label: '글자 색', options: [{ value: 'white', label: '흰 글자' }, { value: 'black', label: '검은 글자' }] },
     controls: ['icon'],
+    tailToggle: true,
     draw: drawBottomDark,
   },
   {
@@ -787,6 +1233,7 @@ export const TEMPLATES = [
     description: '위쪽 색 그라데이션에 가운데 정렬 제목',
     defaults: { color: '#000000', extraPos: { x: 0.77, y: 0.5 } },
     controls: ['color'],
+    tailToggle: true,
     draw: drawTopCenter,
   },
   {
@@ -803,6 +1250,7 @@ export const TEMPLATES = [
     description: '모눈종이 배경에 왼쪽 하단 검은 제목',
     defaults: { color: '#000000', extraPos: { x: 0.74, y: 0.18 }, shortExtraPos: { x: 0.2, y: 0.24 } },
     controls: ['icon'],
+    tailToggle: true,
     draw: drawGrid,
   },
   {
@@ -815,6 +1263,68 @@ export const TEMPLATES = [
     photoOptional: true,
     draw: drawGuide,
   },
+  {
+    id: 'review',
+    name: '후기형',
+    description: '초록 띠 부제목과 흰 테두리 제목의 릴스 표지',
+    ratio: 'reel',
+    defaults: { color: '#000000', tone: 'black' },
+    tones: { label: '제목 색', options: [{ value: 'black', label: '검정' }, { value: 'green', label: '초록' }] },
+    controls: [],
+    panels: ['sticker', 'effect'],
+    draw: drawReview,
+  },
+  {
+    id: 'window',
+    name: '창 모양',
+    description: '컴퓨터 창에 제목, 파란 말풍선을 붙인 릴스 표지',
+    ratio: 'reel',
+    defaults: { color: '#000000' },
+    fields: ['title', 'fileName', 'badge'],
+    controls: [],
+    panels: ['sticker', 'effect'],
+    draw: drawWindow,
+  },
+  {
+    id: 'event',
+    name: '행사 정보',
+    description: '사진 위 흐린 카드에 지역, 이름, 기간, 장소',
+    group: '본문',
+    ratio: 'feed',
+    defaults: { color: '#000000' },
+    fields: ['eventRegion', 'eventKind', 'eventName', 'period', 'place'],
+    nameField: 'eventName',
+    controls: [],
+    panels: [],
+    draw: drawEventCard,
+  },
+  {
+    id: 'goods',
+    name: '굿즈 소개',
+    description: '흰 배경 사진에 상자 설명, 초록 로고와 출처',
+    group: '본문',
+    ratio: 'feed',
+    defaults: { color: '#000000' },
+    fields: ['goodsName', 'goodsDetail', 'goodsSource'],
+    nameField: 'goodsName',
+    controls: [],
+    panels: [],
+    draw: drawGoods,
+  },
+  {
+    id: 'follow',
+    name: '팔로우 안내',
+    description: '마지막 장에 붙이는 팔로우 안내',
+    group: '본문',
+    ratio: 'feed',
+    defaults: { color: '#000000', sticker: 'waiting' },
+    fields: ['followQuestion', 'followButton', 'followSlogan', 'followNote'],
+    nameField: 'followButton',
+    controls: [],
+    panels: ['sticker'],
+    photoOptional: true,
+    draw: drawFollow,
+  },
 ];
 
 export function render(canvas, templateId, input) {
@@ -826,6 +1336,7 @@ export function render(canvas, templateId, input) {
   const { defaults, draw } = TEMPLATES.find((template) => template.id === templateId);
   const frame = frameOf(input);
   const short = frame.frameHeight < SAFE_HEIGHT;
-  const extraPos = input.extraPos ?? (short ? defaults.shortExtraPos : null) ?? defaults.extraPos ?? null;
-  return draw(ctx, { ...input, ...frame, extraPos });
+  const base = (short ? defaults.shortExtraPos : null) ?? defaults.extraPos ?? null;
+  const chips = input.chips.map((chip, index) => ({ ...chip, pos: chip.pos ?? chipSpot(base, index) }));
+  return draw(ctx, { ...input, ...frame, chips });
 }

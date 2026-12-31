@@ -1,18 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, ColorPicker, Form, Grid, Input, Segmented, Slider, Typography, Upload } from 'antd';
-import { DownloadOutlined, PictureOutlined, UndoOutlined } from '@ant-design/icons';
+import { App, Button, Checkbox, ColorPicker, Form, Grid, Input, Segmented, Slider, Typography, Upload } from 'antd';
+import { DeleteOutlined, DownloadOutlined, PictureOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {
-  EFFECTS, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, stickerCap,
+  EFFECTS, FIELDS, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, stickerCap,
 } from './thumbnailTemplates';
 
 const LOGO_URL = '/lab/moree-logo.png';
 const INITIAL_VIEW = { zoom: 1, x: 0, y: 0 };
-const INITIAL_PLACEMENT = { extraPos: null, stickerPos: null, stickerSize: null, photoView: INITIAL_VIEW };
+const INITIAL_PLACEMENT = { chipPos: [], stickerPos: null, stickerSize: null, photoView: INITIAL_VIEW };
 const DEFAULT_LOOKS = Object.fromEntries(TEMPLATES.map((template) => [
   template.id,
-  { templateId: template.id, color: template.defaults.color, ...INITIAL_PLACEMENT },
+  { templateId: template.id, color: template.defaults.color, tone: template.defaults.tone, ...INITIAL_PLACEMENT },
 ]));
+const COVER_FIELDS = ['title', 'subtitle'];
+const ALL_PANELS = ['chips', 'sticker', 'effect'];
+const MAX_CHIPS = 3;
+const GROUPS = ['표지', '본문'];
+const INITIAL_CONTENT = {
+  ...Object.fromEntries(Object.entries(FIELDS).map(([key, field]) => [key, field.value ?? ''])),
+  chips: [{ id: 0, text: '', tail: true }],
+  icon: 'book',
+  effect: 'none',
+  sticker: null,
+};
+const panelsOf = (template) => template.panels ?? ALL_PANELS;
 const NO_STICKER = 'none';
 const EFFECT_OPTIONS = EFFECTS.map(({ id, name }) => ({ value: id, label: name }));
 const stickerImages = new Map();
@@ -62,9 +74,9 @@ const RATIO_OPTIONS = Object.entries(RATIOS).map(([value, { label }]) => ({ valu
 
 const Picker = styled.div`
   display: grid;
-  grid-template-columns: ${(p) => (p.$mobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 128px))')};
+  grid-template-columns: ${(p) => (p.$mobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(0, 112px))')};
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 `;
 
 const PickerItem = styled.button`
@@ -140,6 +152,13 @@ const StickerItem = styled.button`
   }
 `;
 
+const ChipRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+`;
+
 const Row = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -157,6 +176,8 @@ function makeInput(ratio, content, look, photo, logo, sticker) {
   const { width, height } = RATIOS[ratio];
   return {
     ...content,
+    chips: content.chips.map(({ text, tail }, index) => ({ text, tail, pos: look.chipPos[index] })),
+    tone: look.tone,
     width,
     height,
     photo,
@@ -164,13 +185,15 @@ function makeInput(ratio, content, look, photo, logo, sticker) {
     sticker,
     photoView: look.photoView,
     color: look.color,
-    extraPos: look.extraPos,
     stickerPos: look.stickerPos,
     stickerSize: look.stickerSize,
   };
 }
 
-const textOf = ({ title, subtitle, extra }) => `${title}${subtitle}${extra}`;
+const textOf = (content) => [
+  ...Object.keys(FIELDS).map((key) => content[key]),
+  ...content.chips.map((chip) => chip.text),
+].join('');
 
 function toCanvasPoint(event) {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -222,9 +245,7 @@ export default function PopupThumbnail() {
   const { message } = App.useApp();
   const screens = Grid.useBreakpoint();
   const isNarrow = screens.lg === false;
-  const [content, setContent] = useState({
-    title: '', subtitle: '', extra: '', icon: 'book', effect: 'none', sticker: null,
-  });
+  const [content, setContent] = useState(INITIAL_CONTENT);
   const [look, setLook] = useState(DEFAULT_LOOKS[TEMPLATES[0].id]);
   const [ratio, setRatio] = useState('reel');
   const [photo, setPhoto] = useState(null);
@@ -234,8 +255,12 @@ export default function PopupThumbnail() {
   const layoutRef = useRef(null);
   const dragRef = useRef(null);
   const decodeRef = useRef(0);
+  const chipIdRef = useRef(0);
 
   const template = TEMPLATES.find((item) => item.id === look.templateId);
+  const panels = panelsOf(template);
+  const fields = template.fields ?? COVER_FIELDS;
+  const hasChipText = panels.includes('chips') && content.chips.some((chip) => chip.text);
   const stickerId = stickerIdOf(content, look.templateId);
   const failSticker = useCallback(() => message.error('몰리 그림을 불러오지 못했어요. 새로고침해 주세요.'), [message]);
   const sticker = useSticker(stickerId, failSticker);
@@ -282,17 +307,19 @@ export default function PopupThumbnail() {
   const handlePointerDown = (event) => {
     if (event.button !== 0 || !layoutRef.current) return;
     const start = toCanvasPoint(event);
-    const { bubble, sticker: stickerBox, slack } = layoutRef.current;
+    const { bubbles, sticker: stickerBox, slack } = layoutRef.current;
+    const chipIndex = bubbles.findLastIndex((box) => contains(box, start));
     let target = 'photo';
-    if (contains(bubble, start)) target = 'extraPos';
-    else if (contains(stickerBox, start)) target = 'stickerPos';
+    if (chipIndex >= 0) target = 'chip';
+    else if (contains(stickerBox, start)) target = 'sticker';
     if (target === 'photo' && !photo) return;
-    const box = target === 'extraPos' ? bubble : stickerBox;
+    const box = target === 'chip' ? bubbles[chipIndex] : stickerBox;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
       start,
       target,
+      chipIndex,
       slack,
       from: target === 'photo' ? look.photoView : { x: box.centerX, y: box.centerY },
     };
@@ -311,7 +338,12 @@ export default function PopupThumbnail() {
         x: clamp((drag.from.x + dx) / width, 0, 1),
         y: clamp((drag.from.y + dy - safeTop) / frameHeight, 0, 1),
       };
-      setLook((prev) => ({ ...prev, [drag.target]: position }));
+      setLook((prev) => {
+        if (drag.target === 'sticker') return { ...prev, stickerPos: position };
+        const chipPos = [...prev.chipPos];
+        chipPos[drag.chipIndex] = position;
+        return { ...prev, chipPos };
+      });
       return;
     }
     updateView({ x: panAxis(drag.from.x, dx, drag.slack.x), y: panAxis(drag.from.y, dy, drag.slack.y) });
@@ -325,12 +357,33 @@ export default function PopupThumbnail() {
     setLook((prev) => ({ ...prev, ...INITIAL_PLACEMENT }));
   };
 
+  const updateChip = (id, patch) => setContent((prev) => ({
+    ...prev,
+    chips: prev.chips.map((chip) => (chip.id === id ? { ...chip, ...patch } : chip)),
+  }));
+
+  const addChip = () => {
+    chipIdRef.current += 1;
+    const chip = { id: chipIdRef.current, text: '', tail: true };
+    setContent((prev) => ({ ...prev, chips: [...prev.chips, chip] }));
+  };
+
+  const removeChip = (index) => {
+    setContent((prev) => ({ ...prev, chips: prev.chips.filter((_, at) => at !== index) }));
+    setLook((prev) => ({ ...prev, chipPos: prev.chipPos.filter((_, at) => at !== index) }));
+  };
+
+  const selectTemplate = (item) => {
+    setLook(DEFAULT_LOOKS[item.id]);
+    if (item.ratio) setRatio(item.ratio);
+  };
+
   const save = async (ratios) => {
     setSaving(true);
     try {
       await loadFonts(textOf(content));
       const stickerImage = stickerId === NO_STICKER ? null : await loadSticker(stickerId);
-      const slug = content.title.trim().split('\n')[0]
+      const slug = content[template.nameField ?? 'title'].trim().split('\n')[0]
         .replace(/[^\p{L}\p{N}]+/gu, '-')
         .slice(0, 40)
         .replace(/^-+|-+$/g, '');
@@ -359,33 +412,38 @@ export default function PopupThumbnail() {
   return (
     <>
       <Typography.Title level={4} style={{ margin: '0 0 16px' }}>팝업 썸네일</Typography.Title>
-      <Picker $mobile={screens.md === false}>
-        {TEMPLATES.map((item) => {
-          const selected = item.id === look.templateId;
-          return (
-            <PickerItem
-              key={item.id}
-              type="button"
-              title={item.description}
-              aria-pressed={selected}
-              $selected={selected}
-              onClick={() => {
-                if (!selected) setLook(DEFAULT_LOOKS[item.id]);
-              }}
-            >
-              <ThumbnailCanvas
-                ratio={ratio}
-                content={content}
-                look={selected ? look : DEFAULT_LOOKS[item.id]}
-                photo={photo}
-                logo={logo}
-                width={256}
-              />
-              {item.name}
-            </PickerItem>
-          );
-        })}
-      </Picker>
+      {GROUPS.map((group) => (
+        <div key={group}>
+          <Typography.Text type="secondary">{group}</Typography.Text>
+          <Picker $mobile={screens.md === false}>
+            {TEMPLATES.filter((item) => (item.group ?? GROUPS[0]) === group).map((item) => {
+              const selected = item.id === look.templateId;
+              return (
+                <PickerItem
+                  key={item.id}
+                  type="button"
+                  title={item.description}
+                  aria-pressed={selected}
+                  $selected={selected}
+                  onClick={() => {
+                    if (!selected) selectTemplate(item);
+                  }}
+                >
+                  <ThumbnailCanvas
+                    ratio={item.ratio ?? ratio}
+                    content={content}
+                    look={selected ? look : DEFAULT_LOOKS[item.id]}
+                    photo={photo}
+                    logo={logo}
+                    width={256}
+                  />
+                  {item.name}
+                </PickerItem>
+              );
+            })}
+          </Picker>
+        </div>
+      ))}
 
       <Workspace $narrow={isNarrow}>
         <Form layout="vertical">
@@ -394,39 +452,70 @@ export default function PopupThumbnail() {
               <Button icon={<PictureOutlined />}>{photo ? '사진 바꾸기' : '사진 선택'}</Button>
             </Upload>
           </Form.Item>
-          <Form.Item label="제목" extra="줄바꿈은 그대로 반영됩니다">
-            <Input.TextArea
-              value={content.title}
-              onChange={(e) => updateContent({ title: e.target.value })}
-              maxLength={100}
-              showCount
-              autoSize={{ minRows: 2, maxRows: 4 }}
-              placeholder={'팝업 가고 싶다. 글자만\n봐도 그런 생각이 들어.'}
-            />
-          </Form.Item>
-          <Form.Item label="부제목">
-            <Input
-              value={content.subtitle}
-              onChange={(e) => updateContent({ subtitle: e.target.value })}
-              maxLength={60}
-              placeholder="12월 <푸른상자> 팝업 스토어"
-            />
-          </Form.Item>
-          <Form.Item label="추가 문구 (말풍선)" extra="미리보기에서 말풍선을 끌어 옮길 수 있습니다">
-            <Input.TextArea
-              value={content.extra}
-              onChange={(e) => updateContent({ extra: e.target.value })}
-              maxLength={80}
-              autoSize={{ minRows: 1, maxRows: 4 }}
-              placeholder="내 청춘이 여기있어ㅠㅠ"
-            />
-          </Form.Item>
+          {fields.map((key) => {
+            const { label, rows, maxLength, placeholder, help } = FIELDS[key];
+            const Field = rows ? Input.TextArea : Input;
+            return (
+              <Form.Item key={key} label={label} extra={help}>
+                <Field
+                  value={content[key]}
+                  onChange={(e) => updateContent({ [key]: e.target.value })}
+                  maxLength={maxLength}
+                  placeholder={placeholder}
+                  aria-label={label}
+                  {...(rows ? { autoSize: { minRows: rows, maxRows: 4 } } : {})}
+                />
+              </Form.Item>
+            );
+          })}
+          {panels.includes('chips') && (
+            <Form.Item label="추가 문구 (말풍선)" extra="미리보기에서 말풍선을 끌어 옮길 수 있습니다">
+              {content.chips.map((chip, index) => (
+                <ChipRow key={chip.id}>
+                  <Input.TextArea
+                    value={chip.text}
+                    onChange={(e) => updateChip(chip.id, { text: e.target.value })}
+                    maxLength={80}
+                    autoSize={{ minRows: 1, maxRows: 4 }}
+                    placeholder={index ? '말풍선을 하나 더' : '내 청춘이 여기있어ㅠㅠ'}
+                    aria-label={`말풍선 ${index + 1}`}
+                  />
+                  {template.tailToggle && (
+                    <Checkbox
+                      checked={chip.tail}
+                      onChange={(e) => updateChip(chip.id, { tail: e.target.checked })}
+                      aria-label={`말풍선 ${index + 1} 꼬리`}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      꼬리
+                    </Checkbox>
+                  )}
+                  {index > 0 && (
+                    <Button icon={<DeleteOutlined />} aria-label={`말풍선 ${index + 1} 삭제`} onClick={() => removeChip(index)} />
+                  )}
+                </ChipRow>
+              ))}
+              {content.chips.length < MAX_CHIPS && (
+                <Button type="dashed" icon={<PlusOutlined />} onClick={addChip}>말풍선 추가</Button>
+              )}
+            </Form.Item>
+          )}
+          {template.tones && (
+            <Form.Item label={template.tones.label}>
+              <Segmented
+                options={template.tones.options}
+                value={look.tone}
+                onChange={(tone) => setLook((prev) => ({ ...prev, tone }))}
+              />
+            </Form.Item>
+          )}
           {template.controls.includes('icon') && (
             <Form.Item label="아이콘">
               <Segmented options={ICON_OPTIONS} value={content.icon} onChange={(icon) => updateContent({ icon })} />
             </Form.Item>
           )}
-          <Form.Item label="몰리 스티커" extra="미리보기에서 몰리를 끌어 옮길 수 있습니다">
+          {panels.includes('sticker') && (
+          <Form.Item label="몰리 스티커" extra={drawnSticker === null ? undefined : '미리보기에서 몰리를 끌어 옮길 수 있습니다'}>
             <StickerGrid>
               {[{ id: NO_STICKER, name: '없음' }, ...STICKERS].map(({ id, name }) => (
                 <StickerItem
@@ -442,7 +531,7 @@ export default function PopupThumbnail() {
                 </StickerItem>
               ))}
             </StickerGrid>
-            {sticker && (
+            {sticker && drawnSticker !== null && (
               <Row>
                 <Typography.Text type="secondary">크기</Typography.Text>
                 <Slider
@@ -456,9 +545,12 @@ export default function PopupThumbnail() {
               </Row>
             )}
           </Form.Item>
-          <Form.Item label="만화 효과">
-            <Segmented options={EFFECT_OPTIONS} value={content.effect} onChange={(effect) => updateContent({ effect })} />
-          </Form.Item>
+          )}
+          {panels.includes('effect') && (
+            <Form.Item label="만화 효과">
+              <Segmented options={EFFECT_OPTIONS} value={content.effect} onChange={(effect) => updateContent({ effect })} />
+            </Form.Item>
+          )}
           {template.controls.includes('color') && (
             <Form.Item label="배경 색">
               <ColorPicker
@@ -483,7 +575,7 @@ export default function PopupThumbnail() {
             width={RATIOS[ratio].width}
             onLayout={keepLayout}
             aria-label={`${template.name} 미리보기`}
-            style={{ touchAction: photo || content.extra || sticker ? 'none' : 'auto', cursor: photo || sticker ? 'grab' : 'default' }}
+            style={{ touchAction: photo || hasChipText || drawnSticker !== null ? 'none' : 'auto', cursor: photo ? 'grab' : 'default' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
