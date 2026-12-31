@@ -2,6 +2,7 @@ export const TRACK = 100
 export const MOLE_MAX = 93
 export const MAX_CARRY = 3
 export const MAX_HEARTS = 3
+export const COMBO_CARRY = 2
 
 export const EGGS = [
   { name: '일반', value: 10, pos: 21 },
@@ -36,6 +37,8 @@ const TUNING = {
 export const hasTwist = (night, id) => TWISTS.some((t) => t.id === id && night >= t.night)
 
 export const multiplier = (streak) => 1 + Math.min(streak, 8) * 0.25
+
+export const haulMultiplier = (count, streak) => (count >= COMBO_CARRY ? multiplier(streak) : 1)
 
 export const carryValue = (carry) => carry.reduce((sum, i) => sum + EGGS[i].value, 0)
 
@@ -127,12 +130,12 @@ function bank(s, events, rng) {
     events.push({ type: 'emptyHome' })
     return
   }
-  const mult = multiplier(s.streak)
+  const mult = haulMultiplier(s.carry.length, s.streak)
   const points = Math.round(carryValue(s.carry) * mult)
   const clean = !s.woke
   const carry = s.carry.slice()
   s.score += points
-  s.streak = clean ? s.streak + 1 : 0
+  s.streak = !clean ? 0 : carry.length >= COMBO_CARRY ? s.streak + 1 : s.streak
   s.night += 1
   events.push({ type: 'bank', points, mult, clean, carry })
   const twist = TWISTS.find((t) => t.night === s.night)
