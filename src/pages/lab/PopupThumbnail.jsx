@@ -5,7 +5,7 @@ import styled from 'styled-components';
 import PopupPicker from './PopupPicker';
 import { fetchPopupImage, toContent } from './popupSource';
 import {
-  EFFECTS, FIELDS, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, stickerCap,
+  EFFECTS, FIELDS, ORIGINAL, RATIOS, STICKERS, STICKER_MIN, TEMPLATES, frameOf, loadFonts, render, sizeOf, stickerCap,
 } from './thumbnailTemplates';
 
 const LOGO_URL = '/lab/moree-logo.png';
@@ -73,6 +73,11 @@ const COLOR_PRESETS = [
 ];
 
 const RATIO_OPTIONS = Object.entries(RATIOS).map(([value, { label }]) => ({ value, label }));
+const DEFAULT_TEMPLATE = TEMPLATES.find(({ id }) => id === 'bottom-dark');
+const ratioOptionsOf = (template) => (
+  template.ratio === ORIGINAL ? [{ value: ORIGINAL, label: '원본' }, ...RATIO_OPTIONS] : RATIO_OPTIONS
+);
+const ratioFor = (template, current) => template.ratio ?? (current === ORIGINAL ? 'reel' : current);
 
 const Picker = styled.div`
   display: grid;
@@ -175,7 +180,7 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const panAxis = (from, delta, slack) => (slack > 0.5 ? clamp(from + delta / slack, -1, 1) : from);
 
 function makeInput(ratio, content, look, photo, logo, sticker) {
-  const { width, height } = RATIOS[ratio];
+  const { width, height } = sizeOf(ratio, photo);
   return {
     ...content,
     chips: content.chips.map(({ text, tail }, index) => ({ text, tail, pos: look.chipPos[index] })),
@@ -248,7 +253,7 @@ export default function PopupThumbnail() {
   const screens = Grid.useBreakpoint();
   const isNarrow = screens.lg === false;
   const [content, setContent] = useState(INITIAL_CONTENT);
-  const [look, setLook] = useState(DEFAULT_LOOKS[TEMPLATES[0].id]);
+  const [look, setLook] = useState(DEFAULT_LOOKS[DEFAULT_TEMPLATE.id]);
   const [ratio, setRatio] = useState('reel');
   const [photo, setPhoto] = useState(null);
   const [logo, setLogo] = useState(null);
@@ -261,6 +266,7 @@ export default function PopupThumbnail() {
   const titleRef = useRef(null);
 
   const template = TEMPLATES.find((item) => item.id === look.templateId);
+  const ratioOptions = ratioOptionsOf(template);
   const panels = panelsOf(template);
   const fields = template.fields ?? COVER_FIELDS;
   const hasChipText = panels.includes('chips') && content.chips.some((chip) => chip.text);
@@ -395,7 +401,7 @@ export default function PopupThumbnail() {
 
   const selectTemplate = (item) => {
     setLook(DEFAULT_LOOKS[item.id]);
-    if (item.ratio) setRatio(item.ratio);
+    setRatio(ratioFor(item, ratio));
   };
 
   const save = async (ratios) => {
@@ -409,7 +415,7 @@ export default function PopupThumbnail() {
         .replace(/^-+|-+$/g, '');
       const canvases = ratios.map((key) => {
         const canvas = document.createElement('canvas');
-        canvas.width = RATIOS[key].width;
+        canvas.width = sizeOf(key, photo).width;
         render(canvas, look.templateId, makeInput(key, content, look, photo, logo, stickerImage));
         return [key, canvas];
       });
@@ -450,7 +456,7 @@ export default function PopupThumbnail() {
                   }}
                 >
                   <ThumbnailCanvas
-                    ratio={item.ratio ?? ratio}
+                    ratio={ratioFor(item, ratio)}
                     content={content}
                     look={selected ? look : DEFAULT_LOOKS[item.id]}
                     photo={photo}
@@ -522,7 +528,7 @@ export default function PopupThumbnail() {
               )}
             </Form.Item>
           )}
-          {template.tones && (
+          {template.tones && ratio !== ORIGINAL && (
             <Form.Item label={template.tones.label}>
               <Segmented
                 options={template.tones.options}
@@ -573,7 +579,7 @@ export default function PopupThumbnail() {
               <Segmented options={EFFECT_OPTIONS} value={content.effect} onChange={(effect) => updateContent({ effect })} />
             </Form.Item>
           )}
-          {template.controls.includes('color') && (
+          {template.controls.includes('color') && ratio !== ORIGINAL && (
             <Form.Item label="배경 색">
               <ColorPicker
                 value={look.color}
@@ -587,14 +593,14 @@ export default function PopupThumbnail() {
         </Form>
 
         <Preview $narrow={isNarrow}>
-          <Segmented options={RATIO_OPTIONS} value={ratio} onChange={setRatio} />
+          <Segmented options={ratioOptions} value={ratio} onChange={setRatio} />
           <ThumbnailCanvas
             ratio={ratio}
             content={content}
             look={look}
             photo={photo}
             logo={logo}
-            width={RATIOS[ratio].width}
+            width={sizeOf(ratio, photo).width}
             onLayout={keepLayout}
             aria-label={`${template.name} 미리보기`}
             style={{ touchAction: photo || hasChipText || drawnSticker !== null ? 'none' : 'auto', cursor: photo ? 'grab' : 'default' }}
@@ -621,7 +627,7 @@ export default function PopupThumbnail() {
             <Button type="primary" icon={<DownloadOutlined />} disabled={!canSave} loading={saving} onClick={() => save([ratio])}>
               PNG 저장
             </Button>
-            <Button disabled={!canSave || saving} onClick={() => save(Object.keys(RATIOS))}>
+            <Button disabled={!canSave || saving} onClick={() => save(ratioOptions.map(({ value }) => value))}>
               모든 비율 저장
             </Button>
           </Row>
