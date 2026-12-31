@@ -19,13 +19,13 @@ const GRACE_SECONDS = 0.6;
 const SPAWN_AHEAD = 900;
 
 export const OBSTACLES = {
-  cone: { w: 24, bottom: 0, top: 33, before: 0.28, after: 0.36, near: 30, from: 0, weight: 3 },
-  box: { w: 36, bottom: 0, top: 36, before: 0.28, after: 0.36, near: 28, from: 0, weight: 2 },
-  puddle: { w: 68, bottom: 0, top: 4, before: 0.3, after: 0.36, near: 10, from: 60, weight: 2 },
+  cone: { w: 24, bottom: 0, top: 33, before: 0.28, after: 0.36, near: 44, from: 0, weight: 3 },
+  box: { w: 36, bottom: 0, top: 36, before: 0.28, after: 0.36, near: 40, from: 0, weight: 2 },
+  puddle: { w: 68, bottom: 0, top: 4, before: 0.3, after: 0.36, near: 16, from: 60, weight: 2 },
   banner: { w: 50, bottom: 64, top: 600, before: 0.16, after: 0.12, near: 8, from: 90, weight: 2.4 },
-  carrier: { w: 32, bottom: 0, top: 46, before: 0.28, after: 0.36, near: 26, from: 130, weight: 2 },
-  stack: { w: 38, bottom: 0, top: 106, before: 0.55, after: 0.5, near: 18, from: 260, weight: 1.3 },
-  cones: { w: 58, bottom: 0, top: 33, before: 0.3, after: 0.36, near: 28, from: 350, weight: 1.6 },
+  carrier: { w: 32, bottom: 0, top: 46, before: 0.28, after: 0.36, near: 38, from: 130, weight: 2 },
+  stack: { w: 38, bottom: 0, top: 106, before: 0.55, after: 0.5, near: 30, from: 260, weight: 1.3 },
+  cones: { w: 58, bottom: 0, top: 33, before: 0.3, after: 0.36, near: 40, from: 350, weight: 1.6 },
 };
 
 export const speedAt = (dist, level) => {
