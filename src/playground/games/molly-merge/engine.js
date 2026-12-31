@@ -5,9 +5,10 @@ export const DROP_Y = 46
 export const STEP = 1 / 120
 export const OVER_LIMIT = 2
 export const COOLDOWN = 0.45
-export const AUTO_DROP = 7
+export const AUTO_DROP = 6
+export const AUTO_REPEAT = 2
 export const COMBO_WINDOW = 0.9
-export const LOWER_AFTER = 180
+export const LOWER_AFTER = 220
 export const LOWER_PER_DROP = 1
 
 export const TIERS = [
@@ -65,6 +66,7 @@ export function createGame(rng) {
     queued: null,
     cooldown: 0,
     idle: 0,
+    auto: false,
     drops: 0,
     score: 0,
     combo: 0,
@@ -84,6 +86,10 @@ export function clampAim(x, tier) {
   const r = TIERS[tier].r
   if (!Number.isFinite(x)) return W / 2
   return Math.min(W - r, Math.max(r, x))
+}
+
+export function autoDelay(state) {
+  return state.auto ? AUTO_REPEAT : AUTO_DROP
 }
 
 export function createBody(state, tier, x, y) {
@@ -115,7 +121,7 @@ export function requestDrop(state, x) {
   return true
 }
 
-function release(state, x, rng) {
+function release(state, x, rng, auto) {
   const jitter = (rng() - 0.5) * 0.6
   const body = createBody(state, state.current, clampAim(x + jitter, state.current), DROP_Y)
   body.vy = 160
@@ -125,6 +131,7 @@ function release(state, x, rng) {
   state.combo = 0
   state.comboLeft = 0
   state.idle = 0
+  state.auto = auto
   state.queued = null
   state.current = state.next
   state.next = pickTier(state.drops + 1, rng)
@@ -151,8 +158,8 @@ export function tick(state, rng) {
   state.cooldown = Math.max(0, state.cooldown - STEP)
   if (state.drops > 0) state.idle += STEP
   if (state.cooldown === 0) {
-    if (state.queued !== null) release(state, state.queued, rng)
-    else if (state.idle >= AUTO_DROP) release(state, state.aim, rng)
+    if (state.queued !== null) release(state, state.queued, rng, false)
+    else if (state.idle >= autoDelay(state)) release(state, state.aim, rng, true)
   }
   if (state.comboLeft > 0) {
     state.comboLeft -= STEP
