@@ -39,6 +39,15 @@ const GAMES = [
     cover: '/lab/mollies/duke.webp',
     colors: ['#ff8fab', '#ffd166'],
   },
+  {
+    id: 'ticketing',
+    episode: '제5화',
+    title: '몰리 티켓팅',
+    tagline: '정각에 눌러, 자리를 잡아라',
+    label: '피켓팅 훈련',
+    cover: '/lab/mollies/fan.webp',
+    colors: ['#4361ee', '#ffe45c'],
+  },
 ];
 
 export const games = GAMES.filter(({ id }) => modules[`./games/${id}/index.jsx`]).map((game) => ({
