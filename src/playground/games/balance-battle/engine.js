@@ -17,8 +17,8 @@ export const TUNING = {
   rebirthRound: 10,
   bossEvery: 5,
   bossStrength: 1.15,
-  relief: 0.9,
-  reliefFloor: 0.55,
+  relief: 0.85,
+  reliefFloor: 0.45,
   levelBase: 220,
   levelStep: 0.06,
   maxInputPerSec: 20,
@@ -33,7 +33,7 @@ export const TUNING = {
   eggHits: 5,
   eggPush: 11,
   fragmentsPerEgg: 3,
-  switchCeiling: 65,
+  switchCeiling: 50,
   autoCapPerSec: 2,
   autoShareOfBot: 0.12,
   botMollyShare: 0.7,
@@ -411,6 +411,16 @@ export function reduce(state, event) {
     case 'pick':
       if (state.phase !== 'pick') return state;
       return { ...state, phase: 'battle', battle: startBattle(state.save, event.side, event.seed), result: null, fx: [{ type: 'start' }] };
+    case 'retry':
+      if (state.phase !== 'result' || state.result.won) return state;
+      return {
+        ...state,
+        phase: 'battle',
+        battle: startBattle(state.save, state.result.side, event.seed),
+        result: null,
+        hatch: { cracks: 0, reveal: null },
+        fx: [{ type: 'start' }],
+      };
     case 'tap':
       return state.phase === 'battle' ? tap(state, event) : state;
     case 'tick':

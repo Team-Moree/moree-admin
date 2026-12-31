@@ -1,30 +1,27 @@
-const SURPRISED = '/lab/mascot-surprised.png';
-const MOUND = '/lab/mascot-mound.png';
+export const art = (name) => `/lab/mollies/${name}.webp`;
 
 export const RARITIES = {
-  common: { label: '일반', odds: 60, color: '#9aa4b8' },
+  common: { label: '일반', odds: 60, color: '#b8c0d0' },
   rare: { label: '희귀', odds: 28, color: '#4da3ff' },
   epic: { label: '영웅', odds: 10, color: '#b57bff' },
   legend: { label: '전설', odds: 2, color: '#ffc53d' },
 };
 
-const molly = (id, name, rarity, src, filter, prop, autoPerSec, tapBonus) => ({
-  id, name, rarity, look: { src, filter, prop }, autoPerSec, tapBonus,
-});
+const molly = (id, name, rarity, autoPerSec, tapBonus, line) => ({ id, name, rarity, src: art(id), autoPerSec, tapBonus, line });
 
 export const MOLLIES = [
-  molly('sprout', '새싹 몰리', 'common', SURPRISED, 'none', '🌱', 0.15, 0.01),
-  molly('digger', '땅파기 몰리', 'common', MOUND, 'none', '⛏️', 0.15, 0.01),
-  molly('ticket', '티켓 몰리', 'common', SURPRISED, 'sepia(1) saturate(2.4) hue-rotate(60deg)', '🎫', 0.15, 0.01),
-  molly('snack', '간식 몰리', 'common', MOUND, 'sepia(1) saturate(2.8) hue-rotate(-18deg)', '🍪', 0.15, 0.01),
-  molly('camera', '찍덕 몰리', 'common', SURPRISED, 'sepia(1) saturate(1.8) hue-rotate(160deg)', '📷', 0.15, 0.01),
-  molly('lightstick', '응원 몰리', 'rare', SURPRISED, 'sepia(1) saturate(4) hue-rotate(280deg)', '🪄', 0.25, 0.02),
-  molly('runner', '오픈런 몰리', 'rare', MOUND, 'sepia(1) saturate(4) hue-rotate(170deg)', '👟', 0.25, 0.02),
-  molly('gacha', '가챠 몰리', 'rare', SURPRISED, 'sepia(1) saturate(4) hue-rotate(90deg)', '🔮', 0.25, 0.02),
-  molly('wizard', '성지순례 몰리', 'epic', MOUND, 'sepia(1) saturate(5) hue-rotate(220deg)', '🗺️', 0.4, 0.03),
-  molly('knight', '굿즈 수호 몰리', 'epic', SURPRISED, 'sepia(1) saturate(3) hue-rotate(190deg) brightness(1.15)', '🛡️', 0.4, 0.03),
-  molly('golden', '황금 몰리', 'legend', SURPRISED, 'sepia(1) saturate(6) brightness(1.2)', '👑', 0.7, 0.05),
-  molly('comet', '별똥별 몰리', 'legend', MOUND, 'sepia(1) saturate(5) hue-rotate(310deg) brightness(1.3)', '🌠', 0.7, 0.05),
+  molly('youngest', '입덕 새내기 몰리', 'common', 0.15, 0.01, '어제 입덕했는데 벌써 통장이 가벼워요.'),
+  molly('waiting', '존버 몰리', 'common', 0.15, 0.01, '재입고될 때까지 여기서 안 움직여.'),
+  molly('snack', '간식 몰리', 'common', 0.15, 0.01, '정주행에는 과자가 필수지.'),
+  molly('camera', '찍덕 몰리', 'common', 0.15, 0.01, '방금 표정 봤어? 나만 찍었어.'),
+  molly('popper', '생일카페 몰리', 'common', 0.15, 0.01, '최애 생일은 국경일이야.'),
+  molly('cheer', '응원 몰리', 'rare', 0.25, 0.02, '목은 쉬어도 팔은 안 쉰다!'),
+  molly('gamer', '겜덕 몰리', 'rare', 0.25, 0.02, '한 판만 더. 진짜 마지막.'),
+  molly('fanart', '금손 몰리', 'rare', 0.25, 0.02, '떡밥이 없으면 내가 그리면 돼.'),
+  molly('wizard', '전생했더니 마법사 몰리', 'epic', 0.4, 0.03, '이세계에도 가챠는 있더라.'),
+  molly('villainess', '악녀 몰리', 'epic', 0.4, 0.03, '오호호, 그 굿즈는 제가 선점했답니다.'),
+  molly('duke', '북부대공 몰리', 'legend', 0.7, 0.05, '…네 최애라면, 내가 지켜주지.'),
+  molly('center', '센터 몰리', 'legend', 0.7, 0.05, '등장만으로 2D가 4D가 된다.'),
 ];
 
 export const MOLLY_BY_ID = Object.fromEntries(MOLLIES.map((m) => [m.id, m]));
