@@ -72,7 +72,15 @@ const menuItems = [
   { key: '/bookmark-icons', icon: <BookOutlined />, label: '북마크 아이콘' },
   { key: '/app-notices', icon: <MobileOutlined />, label: '앱 업데이트 팝업' },
   { key: '/notifications', icon: <BellOutlined />, label: '푸시 알림 (QA)' },
-  { key: '/lab', icon: <ExperimentOutlined />, label: '실험실' },
+  {
+    key: 'lab',
+    icon: <ExperimentOutlined />,
+    label: '실험실',
+    children: [
+      { key: '/lab/popup-thumbnail', label: '팝업 썸네일' },
+      { key: '/lab/playground', label: '놀이터' },
+    ],
+  },
   { key: '/metrics', icon: <LineChartOutlined />, label: '서버 메트릭' },
 ];
 
@@ -108,6 +116,7 @@ export default function Layout({ children }) {
   const menu = (
     <Menu
       mode="inline"
+      defaultOpenKeys={location.pathname.startsWith('/lab') ? ['lab'] : []}
       selectedKeys={[MENU_KEY_ALIASES[location.pathname] || location.pathname]}
       items={menuItems}
       onClick={handleMenuClick}

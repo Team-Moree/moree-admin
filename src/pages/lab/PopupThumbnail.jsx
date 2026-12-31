@@ -274,6 +274,7 @@ export default function PopupThumbnail() {
 
   return (
     <>
+      <Typography.Title level={4} style={{ margin: '0 0 16px' }}>팝업 썸네일</Typography.Title>
       <Picker $mobile={screens.md === false}>
         {TEMPLATES.map((item) => {
           const selected = item.id === look.templateId;

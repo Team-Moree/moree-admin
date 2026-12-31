@@ -17,7 +17,9 @@ import BookmarkIcons from './pages/BookmarkIcons';
 import Notifications from './pages/Notifications';
 import AppNotices from './pages/AppNotices';
 import Regions from './pages/Regions';
-import Lab from './pages/Lab';
+import PopupThumbnail from './pages/lab/PopupThumbnail';
+import PlaygroundPreview from './pages/lab/PlaygroundPreview';
+import Playground from './playground/Playground';
 
 function PrivateRoute({ children }) {
   const location = useLocation();
@@ -29,6 +31,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/playground" element={<PrivateRoute><Playground /></PrivateRoute>} />
       <Route
         path="/*"
         element={
@@ -52,7 +55,9 @@ export default function App() {
                   <Route path="/notifications" element={<Notifications />} />
                   <Route path="/app-notices" element={<AppNotices />} />
                   <Route path="/regions" element={<Regions />} />
-                  <Route path="/lab" element={<Lab />} />
+                  <Route path="/lab" element={<Navigate to="/lab/popup-thumbnail" replace />} />
+                  <Route path="/lab/popup-thumbnail" element={<PopupThumbnail />} />
+                  <Route path="/lab/playground" element={<PlaygroundPreview />} />
                 </Routes>
               </ErrorBoundary>
             </Layout>
